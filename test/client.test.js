@@ -3,11 +3,13 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {runInNewContext} from 'node:vm'
 import {lessons} from '../public/js/tutorial.js'
+import {techniques} from '../public/js/techniques.js'
 import {game,play} from '../public/js/rules.js'
 
 // Kiểm tra bản dùng file:// mà không cần thư viện DOM hoặc máy chủ.
-function client(){
+function client(progress){
  const elements={},events={},store=new Map(),timers=[],paths=[]
+ if(progress)store.set('ky.progress',JSON.stringify(progress))
  const pen=new Proxy({},{get:()=>()=>pen})
  const canvas=()=>({getContext:()=>pen,getBoundingClientRect:()=>({left:0,top:0,width:9,height:10})})
  function element(id){
@@ -36,6 +38,50 @@ test('Tệp cục bộ, hai người, biên bản, hối cờ và thông báo m�
  assert.match(element('last').innerHTML,/Pháo 2 bình 5/)
  click('undo')
  assert.match(element('last').innerHTML,/Chạm quân/)
+})
+test('Chat trực tuyến hiển thị văn bản, đếm tin mới, giữ lịch sử và tắt tin đối thủ',()=>{
+ const {env,element,click,flush}=client(),events={},sent=[]
+ env.location.protocol='http:'
+ env.io=()=>({connected:true,on:(k,fn)=>events[k]=fn,emit:(k,v)=>sent.push([k,v])})
+ const canvas=env.document.createElement
+ const methods={
+  setAttribute(){},focus(){},
+  append(child){this.children.push(child)},
+  replaceChildren(...items){this.children=items}
+ }
+ env.document.createElement=tag=>tag==='canvas'?canvas():{...methods,children:[]}
+ for(const id of ['seat-1','chatLog','chatText','phrases'])Object.assign(element(id),methods)
+ click('queue')
+ events.state({id:'A',ready:true,side:1,g:game(),time:[600000,600000],again:[]})
+ assert.match(element('tools').innerHTML,/Cảm xúc/)
+ assert.match(element('tools').innerHTML,/data-action="chat"/)
+ const log=element('chatLog'),bubble=element('seat-1').children[0]
+ const message={at:123,mine:false,system:false,text:'<img src=x>'}
+ events.chatHistory([{at:100,system:true,text:'Đối thủ đã vào phòng.'}])
+ events.chat(message)
+ assert.equal(element('unread').textContent,'1')
+ assert.equal(bubble.textContent,message.text)
+ flush()
+ assert.equal(bubble.textContent,'')
+ click('chat')
+ assert.equal(element('unread').textContent,'')
+ assert.equal(log.children[1].textContent,message.text)
+ assert.equal(log.children[1].className,'theirs')
+ assert.match(log.children[1].children[0].textContent,/\d+:\d+/)
+ element('phrases').children[1].onclick()
+ element('chatText').value='Tới lượt bạn'
+ element('chatForm').onsubmit({preventDefault(){}})
+ assert.deepEqual(sent,[['chat','Nước hay!'],['chat','Tới lượt bạn']])
+ events.chat({...message,mine:true,text:'Tới lượt bạn'})
+ element('chatClose').onclick()
+ click('chat')
+ assert.equal(log.children.at(-1).className,'mine')
+ element('chatMute').onchange({target:{checked:true}})
+ assert.equal(log.children.length,2)
+ element('chatClose').onclick()
+ events.chat(message)
+ assert.equal(element('unread').textContent,'')
+ assert.equal(bubble.textContent,'')
 })
 test('Xem trước, hủy rồi lưu bộ quân trong ván đang chơi',()=>{
  const {click,element,tap,store,paths}=client()
@@ -91,4 +137,110 @@ test('Mã máy tìm nước cục bộ hoạt động độc lập',()=>{
  runInNewContext(env.offlineWorker,{self,performance})
  self.onmessage({data:{g,level:2,scale:.1}})
  assert(play(g,response))
+})
+
+function solveFloor(c,i){
+ const {element,click,flush,tap}=c
+ click('floor-'+i)
+ assert.match(element('modal').innerHTML,/Bí kíp/)
+ click('climb-'+i)
+ flush()
+ for(const p of techniques[i].puzzles){
+  click('proceed')
+  for(let j=0;j<p.solution.length;j+=2){
+   const {f,t}=p.solution[j]
+   tap(f);tap(t);flush()
+  }
+  assert.match(element('feedback').textContent,/Chính xác!/,p.fen)
+ }
+ click('proceed')
+}
+test('Leo tháp ngoại tuyến · 40 tầng, mở thẻ và chuyển sang trận Boss',()=>{
+ for(const [i,t] of techniques.entries()){
+  const c=client({done:3,step:0,towerVersion:2,stars:Array(i).fill(2)})
+  const {click,element,store}=c
+  click('tower')
+  solveFloor(c,i)
+  const stars=JSON.parse(store.get('ky.progress')).stars
+  if(t.boss){
+   assert.equal(stars.length,i)
+   assert.match(element('status').textContent,/Boss/)
+   click('hint')
+   assert.ok(element('feedback').textContent.includes(t.name))
+   click('resign');click('giveUp');c.flush()
+   assert.match(element('modal').innerHTML,/THẤT BẠI/)
+   click('restart')
+   assert.match(element('status').textContent,/Boss/)
+  }else{
+   assert.equal(stars[i],3)
+   click('book')
+   assert.ok(element('app').innerHTML.includes(t.name))
+   click('card-'+i);click('review-'+i);c.flush()
+   assert.match(element('status').textContent,/Minh họa/)
+   click('back')
+   assert.ok(element('app').innerHTML.includes('Đã thu thập '+(i+1)+'/40'))
+  }
+ }
+})
+test('Dữ liệu tháp cũ, gợi ý hai bước, thử sai và giữ điểm cao',()=>{
+ const c=client({done:5,step:2,stars:[1,2,3]})
+ const {click,element,tap,flush,store}=c
+ const saved=()=>JSON.parse(store.get('ky.progress'))
+ assert.deepEqual(saved().legacyStars,[1,2,3])
+ assert.equal(saved().done,5)
+ assert.match(element('notice').textContent,/sao cũ/)
+ click('book')
+ assert.match(element('app').innerHTML,/Đã thu thập 0\/40/)
+ assert.doesNotMatch(element('app').innerHTML,/Bắt đôi/)
+ for(const mistakes of [2,1,0,1]){
+  click('tower');click('floor-0');click('climb-0');flush()
+  for(const [i,p] of techniques[0].puzzles.entries()){
+   click('proceed')
+   if(!i&&mistakes===2){
+    click('hint')
+    assert.match(element('tools').innerHTML,/Chỉ đích/)
+    click('hint')
+    assert.match(element('feedback').textContent,/Đi Mã/)
+   }
+   if(!i&&mistakes===1){
+    tap(49);tap(32)
+    assert.notEqual(element('feedback').textContent,'')
+   }
+   for(const {f,t} of [p.solution[0],p.solution[2]]){
+    tap(f);tap(t);flush()
+   }
+   assert.match(element('feedback').textContent,/Chính xác!/)
+  }
+  click('proceed')
+  assert.ok(element('modal').innerHTML.includes('★'.repeat(3-mistakes)+'☆'.repeat(mistakes)))
+ }
+ assert.deepEqual(saved().stars,[3])
+})
+
+test('Dừng minh họa và thắng Boss bằng ván thật với máy ngoại tuyến',()=>{
+ const c=client({done:2,step:0,towerVersion:2,stars:Array(14).fill(3)})
+ const {env,click,element,tap,flush,store}=c
+ env.Blob=Blob
+ env.URL=URL
+ env.Worker=class{
+  terminate(){}
+  postMessage(data){
+   const self={postMessage:move=>this.onmessage({data:move})}
+   runInNewContext(env.offlineWorker,{self,performance})
+   self.onmessage({data})
+  }
+ }
+ click('tower');click('climb-14');click('pauseDemo');flush()
+ assert.match(element('tools').innerHTML,/Xem tiếp/)
+ assert.match(element('last').innerHTML,/Chạm quân/)
+ click('pauseDemo');flush()
+ assert.match(element('feedback').textContent,/Chiếu bí/)
+ click('back')
+ solveFloor(c,14)
+ const {f,t}=techniques[14].boss.solution[0]
+ tap(f);tap(t);flush()
+ assert.match(element('last').innerHTML,/Mã/)
+ tap(t);tap(5);flush()
+ assert.match(element('modal').innerHTML,/CHIẾN THẮNG/)
+ assert.equal(JSON.parse(store.get('ky.progress')).stars[14],3)
 })

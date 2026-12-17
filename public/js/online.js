@@ -18,6 +18,9 @@ export function connect(mode,id,cb){
   })
   socket.on('problem',cb.error)
   socket.on('emoji',cb.emoji)
+  socket.on('chat',cb.chat)
+  socket.on('chatHistory',cb.chatHistory)
+  socket.on('chatError',cb.chatError)
   socket.on('connect_error',()=>cb.status('Chưa kết nối được máy chủ. Đang thử lại…'))
   socket.on('disconnect',reason=>cb.status(reason==='io server disconnect'?'Phòng đã mở ở cửa sổ khác.':'Mất kết nối. Đang vào lại phòng…'))
  }
@@ -29,6 +32,11 @@ export function connect(mode,id,cb){
   document.head.append(script)
  }
  return {
+  chat(text){
+   if(!socket?.connected)return false
+   socket.emit('chat',text)
+   return true
+  },
   send(type,info={}){if(socket?.connected)socket.emit('action',{type,...info})},
   close(){closed=true;socket?.removeAllListeners();socket?.disconnect()
    if(location.search)history.replaceState(null,'',location.pathname)

@@ -133,6 +133,10 @@ export function sound(type,piece=0,power=1,check=false,mate=false){
   }
  }
  if(type==='tap')return tone(mix,0,650,485,.075,.095)
+ if(type==='chat'){
+  tone(mix,0,740,740,.17,.055)
+  return tone(mix,.065,988,988,.22,.045)
+ }
  const capture=type==='capture',k=.7+.3*power
  // Contact tick, resonant hardwood face and the hollow board underneath.
  const bus=capture?wood:mix,hit=capture?k:.67

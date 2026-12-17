@@ -1,6 +1,14 @@
 import {randomBytes} from 'node:crypto'
 import {game,play} from './public/js/rules.js'
 
+const profanity=/(?<![\p{L}\p{M}\p{N}])(?:địt|đụ|đéo|đĩ|đù|đm|đcm|đmm|dm|dcm|dmm|vcl|vl|clgt|cc|lồn|cặc|buồi|đít|cứt|dit me|du ma|lon me|con cac)(?![\p{L}\p{M}\p{N}])/giu
+function cleanChat(value){
+ if(typeof value!=='string')return
+ const text=value.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu,'').trim().normalize('NFC')
+ if(!text||[...text].length>200)return
+ return text.replace(profanity,'***')
+}
+
 // Không truyền mã nhận diện của người chơi cho đối thủ.
 export function lobby(now=Date.now){
  const rooms=new Map()
@@ -8,9 +16,21 @@ export function lobby(now=Date.now){
  function room(){
   let id
   do{id=randomBytes(4).toString('hex').toUpperCase()}while(rooms.has(id))
-  const r={id,seats:[],g:game(),time:[600000,600000],offer:0,again:[],stamp:now()}
+  const r={id,seats:[],chat:[],g:game(),time:[600000,600000],offer:0,again:[],stamp:now()}
   rooms.set(id,r)
   return r
+ }
+ // Số người chơi không đổi khi đổi màu quân. Không lưu socket hay token trong tin nhắn.
+ function forPlayer({author,text,at,system},seat){
+  const mine=author===seat.player
+  if(system&&author!=null)text=(mine?'Bạn ':'Đối thủ ')+text
+  return {mine,text,at,system}
+ }
+ function post(r,text,seat,system=true){
+  const message={author:seat?.player,text,at:now(),system}
+  r.chat.push(message)
+  if(r.chat.length>50)r.chat.shift()
+  for(const p of r.seats)p.socket?.emit('chat',forPlayer(message,p))
  }
  function charge(r){
   if(r.seats.length<2||r.g.result)return
@@ -24,6 +44,7 @@ export function lobby(now=Date.now){
   if(r.again.length===2&&r.seats.every(q=>q.socket)){
    r.seats.reverse()
    Object.assign(r,{g:game(),time:[600000,600000],stamp:now(),again:[],offer:0})
+   post(r,'Bắt đầu ván tái đấu. Hai bên đổi màu quân.')
   }
   charge(r)
   r.seats.forEach(({socket,token},i)=>socket?.emit('state',{
@@ -33,8 +54,9 @@ export function lobby(now=Date.now){
   }))
  }
  function sit(r,socket,seat){
+  const returning=!!seat
   if(!seat){
-   seat={token:randomBytes(24).toString('hex')}
+   seat={token:randomBytes(24).toString('hex'),player:r.seats.length}
    r.seats.push(seat)
    r.stamp=now()
   }else{
@@ -42,6 +64,11 @@ export function lobby(now=Date.now){
    if(seat.socket){seat.socket.data.r=null;seat.socket.disconnect(true)}
   }
   socket.data.r=r;seat.socket=socket;sync(r)
+  socket.emit('chatHistory',r.chat.map(m=>forPlayer(m,seat)))
+  if(r.seats.length===2){
+   if(returning)post(r,'đã kết nối lại.',seat)
+   else post(r,'Đối thủ đã vào phòng.')
+  }
  }
  function connect(socket){
   socket.on('enter',data=>{
@@ -58,6 +85,18 @@ export function lobby(now=Date.now){
    const a=r.seats.find(q=>q.token===data.token)
    if(!a&&r.seats.length>=2)return socket.emit('problem','Phòng đã đủ hai người chơi.')
    sit(r,socket,a)
+  })
+  let sent=[]
+  socket.on('chat',value=>{
+   const r=socket.data.r,seat=r?.seats.find(p=>p.socket===socket)
+   if(!seat||r.seats.length!==2)return
+   const t=now()
+   sent=sent.filter(at=>t-at<10000)
+   if(sent.length>=5)return socket.emit('chatError','Bạn gửi quá nhanh. Hãy thử lại sau vài giây.')
+   const text=cleanChat(value)
+   if(!text)return socket.emit('chatError','Hãy nhập tin nhắn từ 1 đến 200 ký tự.')
+   sent.push(t)
+   post(r,text,seat,false)
   })
   socket.on('action',a=>{
    const r=socket.data.r
@@ -77,9 +116,15 @@ export function lobby(now=Date.now){
    if(r.g.result){
     if(a.type==='again'&&!r.again.includes(s)){
      r.again.push(s)
+     if(r.again.length===1)post(r,'đã mời tái đấu.',r.seats[i])
     }
-   }else if(a.type==='resign')r.g.result={win:-s,why:'Xin thua'}
-   else if(a.type==='draw'&&!r.offer)r.offer=s
+   }else if(a.type==='resign'){
+    r.g.result={win:-s,why:'Xin thua'}
+    post(r,'đã xin thua.',r.seats[i])
+   }else if(a.type==='draw'&&!r.offer){
+    r.offer=s
+    post(r,'đã đề nghị hòa.',r.seats[i])
+   }
    else if(a.type==='accept'&&r.offer===-s)r.g.result={win:0,why:'Hai bên đồng ý hòa'}
    else if(a.type==='decline'&&r.offer===-s)r.offer=0
    else if(a.type==='move'&&s===r.g.s&&play(r.g,a)){
@@ -92,7 +137,9 @@ export function lobby(now=Date.now){
    if(waiting===socket)waiting=null
    const r=socket.data.r,seat=r?.seats.find(p=>p.socket===socket)
    if(!seat)return
-   seat.gone=now();seat.socket=null;sync(r)
+   seat.gone=now();seat.socket=null
+   if(r.seats.length===2)post(r,'đã mất kết nối.',seat)
+   sync(r)
   })
  }
  function tick(){

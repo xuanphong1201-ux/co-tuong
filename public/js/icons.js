@@ -11,6 +11,7 @@ const paths={
  resign:'M5 21V4q4-3 8 0t7 0v10q-4 3-7 0t-8 0',
  new:'M20 5v6h-6m6-1a8 8 0 1 0-2 8',
  emoji:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M8 14q4 6 8 0M9 9h.1M15 9h.1',
+ chat:'M8 18l-5 4V6a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3z M8 9h8M8 13h5',
  draw:'M4 9h16M4 15h16'
 }
 export function icon(id,size=22){

@@ -341,26 +341,480 @@ function advice(step){
 
 return {basics,puzzles,mate,solve,puzzleReply,lessons,advice}
 })();
-modules["tower.js"]=(()=>{
-const {initial}=modules["rules.js"];
-const {puzzles}=modules["tutorial.js"];
-const bosses=['Thạch Vệ','Trúc Kiếm','Hồ Ly','Thiết Ngưu','Hỏa Long Tướng','Lam Điểu','Bạch Hổ','Lôi Công','Thiên Lang','Băng Hậu','Mộc Linh','Xích Ưng','Độc Vương','Quỷ Diện','Phong Thần','Ảnh Kiếm','Hắc Kỵ','Thủy Quân','Hồng Liên','Kim Sư','Ngân Hồ','Vân Long','Ngọc Cơ','Minh Vương','Huyền Vũ','Thiên Ưng','Chu Tước','Bạch Long','Ma Tôn','Thiên Đế']
-const floors=bosses.map((name,i)=>{
- const n=i+1,level=Math.floor(i/6),scale=.72+(i%6)*.064
- const puzzle=n%5===0&&n<30?puzzles[[0,3,6,8,9][n/5-1]]:null
- const limit=n%6===4&&!puzzle?90-level*6:0
- const handicap=n%6===3&&!puzzle
- const b=puzzle?puzzle.b:initial()
- if(handicap){b[54]=0;if(level>=2)b[62]=0}
- const goal=puzzle?'Chiếu bí trong '+(puzzle.line.length===1?1:2)+' nước':limit?'Thắng trong '+limit+' nước':handicap?'Xuất trận thiếu '+(level>=2?2:1)+' Tốt':'Đánh bại thủ lĩnh'
- return {name,n,b,level,scale,goal,limit,puzzle}
-})
-function stars(helps,turns,puzzle){
- if(helps>=2)return 1
- return !helps&&(puzzle||turns<=60)?3:2
+modules["techniques.js"]=(()=>{
+// Từ hàng đáy Đen đến hàng đáy Đỏ. Chữ hoa là Đỏ, chữ thường là Đen.
+// Mỗi nước ghi xyXY, tọa độ từ 0 ở góc trên trái, giống rules.js.
+const chapters=['Nền tảng chiến thuật','Sát cục Xe','Sát cục Pháo','Sát cục Mã','Sát cục Tốt và tàn cuộc']
+const symbols=' KAERCHP'
+function fromFen(fen){
+ const rows=fen.split('/')
+ if(rows.length!==10)throw Error(fen)
+ return rows.flatMap(row=>{
+  const cells=[...row].flatMap(c=>{
+   if(/[1-9]/.test(c))return Array(Number(c)).fill(0)
+   const p=symbols.indexOf(c.toUpperCase())
+   if(p<=0)throw Error(fen)
+   return [p*(c===c.toUpperCase()?1:-1)]
+  })
+  if(cells.length!==9)throw Error(fen)
+  return cells
+ })
+}
+function line(fen,moves){
+ const solution=moves.split(' ').map(([x,y,u,v])=>({f:+x+9*y,t:+u+9*v}))
+ return {fen,sideToMove:1,solution}
+}
+function puzzle(fen,moves,material=0,stalemate=false){
+ const data=line(fen,moves)
+ return {...data,goal:material?'win-material':'mate',material,stalemate,maxMoves:(data.solution.length+1)/2}
+}
+function floor(n,name,chineseName,keyIdea,explanation,demo,puzzles,boss){
+ const chapter=chapters[[10,15,22,32,40].findIndex(last=>n<=last)]
+ return {n,name,chineseName,chapter,keyIdea,explanation,demo,puzzles,boss}
 }
 
-return {floors,stars}
+const techniques=[
+ floor(1,'Bắt đôi',
+  '捉双',
+  'Một nước Mã nhắm hai quân',
+  'Hãy tìm hai quân Đen không bảo vệ được nhau. Đưa Mã đến điểm có thể ăn cả hai, rồi xem Đen cứu quân nào. Nhớ kiểm tra hai chân Mã trước khi nhảy.',
+  line('4k4/9/7c1/9/3c5/6H2/9/9/9/3K5','6553 7262 5334'),[
+   puzzle('4k4/9/1c7/9/5c3/4H4/9/9/9/5K3','4533 5444 3312',455),
+   puzzle('5k3/9/3c5/p8/7c1/6H2/9/9/9/3K5','6553 0304 5374',455)
+  ]),
+ floor(2,'Bắt đôi có chiếu',
+  '将军捉子',
+  'Chiếu Tướng rồi ăn Xe',
+  'Mã nhảy đến nơi vừa chiếu vừa nhìn sang Xe. Đen phải cứu Tướng trước, nên bạn có thời gian ăn Xe.',
+  line('4k4/9/8r/7H1/9/9/9/9/9/3K5','7361 4050 6182'),[
+   puzzle('4k4/9/r8/3H5/9/9/9/9/9/5K3','3321 4030 2102',920),
+   puzzle('3ak4/9/8r/6pH1/9/1c7/9/9/9/3K5','7361 4050 6182',920)
+  ]),
+ floor(3,'Ghim quân',
+  '牵制',
+  'Pháo dùng Tốt làm ngòi để ghim Mã',
+  'Nhìn dọc hàng có Mã và Pháo Đen phía sau. Nếu Mã rời hàng, giữa hai Pháo chỉ còn Tốt Đỏ làm ngòi. Nếu Đen cứu Pháo, hãy ăn Mã.',
+  line('4k4/9/9/1c2h1P2/9/7C1/9/9/9/3K5','7573 4335 7313'),[
+   puzzle('4k4/9/9/2P1h2c1/9/9/1C7/9/9/5K3','1613 7323 1343',320),
+   puzzle('4k4/9/9/9/3P1h2c/9/2C6/9/9/3K5','2624 8434 2454',320)
+  ]),
+ floor(4,'Ghim tướng',
+  '牵将',
+  'Quân che Tướng không thể tự ý rời đường',
+  'Đặt Xe cùng cột với Tướng để giữ chân Mã ở giữa. Với Pháo, cần thêm một quân làm ngòi để khi Mã đi, Tướng lập tức bị chiếu.',
+  line('4k4/9/9/4h4/9/9/1R7/9/9/3K5','1646 4050 4643'),[
+   puzzle('4k4/9/9/4h4/9/9/1R7/9/9/5K3','1646 4030 4643',420),
+   puzzle('4k4/9/9/4h4/9/4P4/1C7/9/9/3K5','1646 4050 4643',420)
+  ]),
+ floor(5,'Xiên',
+  '串打',
+  'Chiếu quân phía trước để ăn quân phía sau',
+  'Tìm một hàng có Tướng và Mã Đen. Đưa Xe tới đầu hàng để chiếu, buộc Tướng tránh ra và để lộ Mã.',
+  line('2h1k4/9/9/9/9/9/7R1/9/9/3K5','7670 4041 7020'),[
+   puzzle('4k2h1/9/9/9/9/9/2R6/9/9/5K3','2620 4041 2070',420),
+   puzzle('9/1h2k4/9/4p4/9/9/7R1/9/9/3K5','7671 4140 7111',420)
+  ],line('4k2h1/9/1c3a3/p3p1p1r/9/9/P1R1P1P2/2H3HC1/4A4/2E2K3','2620')),
+ floor(6,'Chiếu rút ăn quân',
+  '抽将得子',
+  'Một quân mở đường, quân kia chiếu',
+  'Dời Xe khỏi chân Mã để Mã chiếu, đồng thời nhắm vào Xe Đen. Cũng có thể rút Xe hoặc Mã khỏi đường Pháo, miễn là vẫn còn đúng một ngòi.',
+  line('4k4/1r7/4P4/4R3p/9/9/4C4/9/9/3K5','4313 4050 1311'),[
+   puzzle('4k4/2HR5/9/7r1/9/9/9/9/9/3K5','3133 4050 3373',920),
+   puzzle('4k4/r8/9/4H4/9/4P4/4C4/9/9/5K3','4322 0141 2241',920)
+  ]),
+ floor(7,'Cối xay gió',
+  '反复抽将',
+  'Rút Xe rồi trả Xe về chân Mã',
+  'Xe đi ăn quân và mở chân Mã cho Mã chiếu. Khi Tướng tránh, kéo Xe về chiếu để ép Tướng trở lại. Lúc đó Xe có thể rút lần nữa.',
+  line('3ak4/h4RH2/3P5/4Hh3/5P3/9/9/9/9/5K3','5153 4041 5351 4140 5101'),[
+   puzzle('4ka3/2HR3h1/5P3/3hH4/3P5/9/9/9/9/3K5','3133 4041 3331 4140 3171',840),
+   puzzle('4ka3/2HR2h2/5P3/3rH4/3P5/9/9/9/9/3K5','3133 4041 3331 4140 3161',1340)
+  ]),
+ floor(8,'Vây bắt quân',
+  '捉死子',
+  'Tốt chặn chân Mã ở góc',
+  'Mã trong góc chỉ có hai hướng nhảy. Một chân đã bị quân nhà chặn, hãy dùng Tốt chặn nốt chân kia và dọa ăn Mã.',
+  line('4k2ch/7P1/9/9/9/9/9/9/9/3K5','7181 7050 8180'),[
+   puzzle('hc2k4/9/P8/9/9/9/9/9/9/5K3','0201 1012 0100',420),
+   puzzle('4k1ech/9/8P/6p2/9/9/9/9/9/3K5','8281 7072 8180',420)
+  ]),
+ floor(9,'Thí quân',
+  '弃子引离',
+  'Đổi Mã lấy Xe',
+  'Đôi khi có thể cho đối thủ ăn quân đang chiếu. Hãy tính thêm một lượt để thấy Xe Đen bị kéo đến chỗ Xe Đỏ bắt được.',
+  line('3akar2/4h3R/9/5H3/9/9/9/9/9/3K5','5361 6061 8161'),[
+   puzzle('2raka3/1R2h4/9/3H5/9/9/9/9/9/5K3','3321 2021 1121',500),
+   puzzle('2raka3/R3h4/9/1H4p2/9/9/9/9/9/5K3','1321 2021 0121',500)
+  ]),
+ floor(10,'Lộ mặt tướng',
+  '白脸将',
+  'Tướng giữ một cột, Xe hoặc Pháo chiếu bên cạnh',
+  'Hai Tướng không được nhìn thẳng nhau. Khi cột của Tướng Đỏ đã thông, Tướng Đen không thể chạy vào đó. Dùng Xe hoặc Pháo khóa đường còn lại.',
+  line('5k3/9/5P3/7C1/9/9/9/9/9/4K4','7353'),[
+   puzzle('3k5/9/9/2R6/9/9/9/9/9/4K4','2333'),
+   puzzle('1C2ka3/9/9/3H5/9/9/9/9/9/3K5','3321 4041 1011')
+  ],line('3k2e2/8r/9/p1R3p1r/9/1c7/P5P2/2H3HC1/9/2EAK4','2333')),
+ floor(11,'Song xa thác',
+  '双车错',
+  'Hai Xe chia nhau đường chiếu và đường thoát',
+  'Một Xe giữ hàng ngay trước mặt Tướng, Xe kia chiếu ngang hàng đáy. Khi Tướng bị ép sang bên, hai Xe cũng có thể chia nhau giữ hai cột dọc.',
+  line('4k4/7R1/9/9/9/1R7/9/9/9/5K3','1510'),[
+   puzzle('4k4/2R6/9/9/9/9/6R2/9/9/3K5','6660'),
+   puzzle('4k4/4a1R2/9/9/9/3R5/9/9/9/3K5','6160 4150 3545')
+  ]),
+ floor(12,'Xe đuổi',
+  '抽屉杀',
+  'Xe tiến lùi trên cột có Tướng bảo vệ',
+  'Đặt Xe trên cột của Tướng mình để Tướng địch không thể ăn Xe. Chiếu ngang rồi kéo Xe theo Tướng, để Pháo phía sau giữ đường lui.',
+  line('2Chhk3/4R4/5c3/9/9/9/9/9/9/4K4','4140 5051 4041'),[
+   puzzle('4RhC2/3k5/3c5/9/9/9/9/9/9/4K4','4041'),
+   puzzle('3khhC2/4R4/3c5/9/9/9/9/9/9/4K4','4140 3031 4041')
+  ]),
+ floor(13,'Cắt cổ',
+  '大刀剜心',
+  'Phá Sĩ giữa rồi đưa Xe thứ hai vào',
+  'Sĩ ở giữa cung thường che đường tấn công. Hãy ăn Sĩ, kể cả khi phải thí Xe. Khi Tướng chạy hoặc Sĩ bên cạnh ăn lại, dùng Xe thứ hai chiếu bí.',
+  line('3akh3/2R1a4/2R6/9/9/9/9/9/9/4K4','2141 3041 2220'),[
+   puzzle('4k4/4a1R1R/9/9/9/9/9/9/9/3K5','6141 4050 8151'),
+   puzzle('3hka3/4a1R1R/9/9/9/9/9/9/9/4K4','6141 5041 8180')
+  ]),
+ floor(14,'Tam xa công sĩ',
+  '三车闹士',
+  'Hai Tốt trong cung tiếp sức cho Xe',
+  'Tốt qua sông đi ngang được nên rất mạnh khi áp sát cung. Dùng hai Tốt giữ hai bên, rồi phối hợp với Xe để phá đôi Sĩ.',
+  line('3ak4/3PaP2R/7h1/9/9/9/9/9/9/5K3','5141 3041 8141'),[
+   puzzle('4ka3/R2PaP3/1h7/9/9/9/9/9/9/3K5','3141 5041 0141'),
+   puzzle('4k4/Rh1PaP3/4e4/9/9/9/9/9/9/4K4','0100 4130 3141')
+  ]),
+ floor(15,'Thiết môn xuyên',
+  '铁门栓',
+  'Pháo giữa ghim Sĩ và Tượng, Xe chiếu đáy',
+  'Khi trước Pháo có hai quân che Tướng, quân này đi thì quân kia thành ngòi. Đưa Xe xuống hàng đáy để chiếu khi chúng không thể ra đỡ.',
+  line('4k4/4a4/4e4/1R7/9/4C4/9/9/9/3K5','1310'),[
+   puzzle('4k4/4a4/4e4/9/6R2/9/4C4/9/9/5K3','6460'),
+   puzzle('4k4/R2ha4/4e4/9/9/9/4C4/9/9/3K5','0100 3110 0010')
+  ],line('2e1k4/c3a2h1/4e4/p1p5r/6R2/9/P1P1C1P2/2H3HC1/4A4/2E2K3','6460')),
+ floor(16,'Trùng pháo',
+  '重炮',
+  'Pháo gần Tướng làm ngòi cho Pháo sau',
+  'Xếp hai Pháo trên cột giữa, cùng hướng về Tướng. Nếu Đen chèn một quân trước cả hai, chính quân ấy lại làm ngòi cho Pháo gần.',
+  line('3aka3/9/9/9/4C4/9/7C1/9/9/3K5','7646'),[
+   puzzle('3aka3/9/9/4C4/9/9/6C2/9/9/5K3','6646'),
+   puzzle('3k1a3/9/R8/6C2/9/4C4/9/9/9/5K3','0232 3040 6343')
+  ]),
+ floor(17,'Trùng pháo sườn',
+  '肋道重炮',
+  'Chồng hai Pháo trên cột cạnh cung',
+  'Khi Tướng dạt sang mép cung, hãy nhìn dọc cột đó. Xếp hai Pháo cùng cột sau khi khóa đường quay về giữa.',
+  line('5k3/9/7C1/9/9/9/5C3/9/9/4K4','7252'),[
+   puzzle('3k5/9/9/3C5/9/9/6C2/9/9/4K4','6636'),
+   puzzle('4k4/4a4/9/3H2C2/9/3C5/9/9/9/5K3','3321 4030 6333')
+  ]),
+ floor(18,'Trùng pháo đáy',
+  '底线重炮',
+  'Hai Pháo cùng chiếu theo hàng ngang cuối bàn',
+  'Tìm đường đưa cả hai Pháo xuống hàng đáy bên Đen. Pháo ở xa bắn qua Pháo gần, còn quân hỗ trợ chặn đường Tướng bước lên.',
+  line('5k1C1/1R7/9/9/9/8C/9/9/9/4K4','8580'),[
+   puzzle('1C1k5/8R/9/C8/9/9/9/9/9/4K4','0300'),
+   puzzle('C3k4/3h5/R8/1C7/9/9/9/9/9/5K3','0242 4030 1310')
+  ]),
+ floor(19,'Muộn cung pháo',
+  '闷宫炮',
+  'Mượn Sĩ đối phương làm ngòi',
+  'Khi cửa cung bị quân Đen lấp kín, Tướng không có chỗ tránh. Đưa Pháo xuống đáy, dùng Sĩ đứng cạnh Tướng làm ngòi để chiếu.',
+  line('3aka3/4c4/9/9/6C2/9/9/9/9/3K5','6460'),[
+   puzzle('3aka3/4c4/9/1C7/9/9/9/9/9/5K3','1310'),
+   puzzle('2eaka3/4c4/9/8C/9/9/9/9/9/3K5','8380')
+  ]),
+ floor(20,'Thiên địa pháo',
+  '天地炮',
+  'Hai Pháo ghim theo hai hướng, Xe kết thúc',
+  'Pháo giữa nhìn thẳng vào cung, Pháo đáy nhìn ngang qua hàng phòng thủ. Khi Sĩ và Tượng không thể rời vị trí an toàn, hãy đưa Xe vào chiếu.',
+  line('C1eak4/4a4/4e3R/9/9/4C4/9/9/9/3K5','8280'),[
+   puzzle('4kae1C/4a4/4e4/1R7/9/9/4C4/9/9/5K3','1310'),
+   puzzle('4kae1C/3ha1R2/4e4/9/9/9/4C4/9/9/3K5','6141 4030 4140')
+  ],line('4kae1C/c3a4/3he4/pRr3p2/9/9/P1P1C1P2/2H3H2/4A4/2E2K3','1310')),
+ floor(21,'Pháo kẹp Xe',
+  '夹车炮',
+  'Xe rời giữa hai Pháo để mở hàng',
+  'Hai Pháo đứng cùng hàng với Xe ở giữa. Đưa Xe xuống đáy chiếu, đồng thời để hai Pháo chồng lên nhau khóa hàng phía trước.',
+  line('4k4/4a1CRC/9/9/9/9/9/9/9/5K3','7170 4150 7050'),[
+   puzzle('4k4/CRC6/9/9/9/9/9/9/9/5K3','1110'),
+   puzzle('4k4/CRC1h4/9/9/9/9/9/9/9/5K3','1110 4120 1020')
+  ]),
+ floor(22,'Song pháo',
+  '双杯献酒',
+  'Phá Tượng đáy rồi chiếu ngạt',
+  'Một Pháo có thể nhảy qua ngòi để ăn Tượng ở hàng đáy. Nếu Đen ăn lại, hãy xem Pháo thứ hai có thể chiếm đúng điểm đó và chiếu tiếp không.',
+  line('CheHka3/4h2R1/9/2p6/9/2C6/9/9/9/3K5','0020 4120 2520'),[
+   puzzle('3akaehC/4c4/9/9/9/6C2/9/9/9/5K3','8060'),
+   puzzle('3akHehC/1R2h4/9/6p2/9/6C2/9/9/9/5K3','8060 4160 6560')
+  ]),
+ floor(23,'Ngọa tào mã',
+  '卧槽马',
+  'Mã chiếu từ bên hông cung',
+  'Đưa Mã tới điểm cách Tướng hai cột và một hàng để chiếu. Khi Tướng phải ra khỏi chỗ kín, dùng Xe cắt đường chạy.',
+  line('R2ak4/9/9/5H3/9/9/9/9/9/5K3','5361 4041 0001'),[
+   puzzle('4ka3/9/6R2/3H5/9/9/9/9/9/3K5','3321 4041 6261'),
+   puzzle('4k4/4h4/R8/1H7/9/9/9/9/9/5K3','1321 4030 0232')
+  ]),
+ floor(24,'Quải giác mã',
+  '挂角马',
+  'Mã nhảy vào góc cung để chiếu',
+  'Từ góc ngoài của cung, Mã chiếu chéo tới Tướng ở giữa hàng đáy. Quan sát hướng Tướng chạy để đánh ngang bằng Xe hoặc đánh dọc bằng Pháo.',
+  line('3ak4/1R7/9/5H3/9/9/9/9/9/3K5','5332 4050 1151'),[
+   puzzle('4ka3/7R1/9/3H5/9/9/9/9/9/5K3','3352 4030 7131'),
+   puzzle('4k4/7R1/3a5/CH7/9/9/9/9/9/3K5','1332 4030 0333')
+  ]),
+ floor(25,'Mã hậu pháo',
+  '马后炮',
+  'Mã khóa hai bên và làm ngòi cho Pháo',
+  'Đặt Mã cách Tướng hai bước trên một đường thẳng. Mã giữ hai ô cạnh Tướng, Pháo đứng sau Mã và chiếu qua đúng một ngòi.',
+  line('4k4/9/4H4/7C1/9/9/9/9/9/3K5','7343'),[
+   puzzle('4k4/9/4H4/9/9/6C2/9/9/9/3K5','6545'),
+   puzzle('4k4/5P3/3a5/CH7/9/9/9/9/9/3K5','1332 4030 0333')
+  ],line('3ak1e2/c8/1h2H4/p5p1r/9/6C2/P1P3P2/2H4R1/4A4/2EK5','6545')),
+ floor(26,'Song mã ẩm tuyền / Song mã',
+  '双马饮泉',
+  'Một Mã khóa lối, một Mã chiếu',
+  'Dùng Mã đầu tiên ép Tướng ra khỏi hàng đáy. Giữ Mã ấy để cắt đường về, rồi nhảy Mã thứ hai tới điểm chiếu.',
+  line('3ak2H1/2P6/9/5H3/9/9/9/9/9/5K3','5361 4041 7062'),[
+   puzzle('1H2ka3/6P2/9/3H5/9/9/9/9/9/3K5','3321 4041 1022'),
+   puzzle('1H2ka3/5h3/9/3H5/9/9/9/9/9/3K5','3321 4041 1022')
+  ]),
+ floor(27,'Kim câu mã',
+  '金钩马',
+  'Nhử Sĩ rời giữa cung trước khi nhảy Mã',
+  'Nếu vào góc cung quá sớm, Mã có thể bị Sĩ ăn. Hãy thí Xe hoặc Tốt để kéo Sĩ ra, rồi mới dùng Mã chiếu.',
+  line('3ak4/4aP1R1/9/7H1/9/9/9/9/9/5K3','5150 4150 7352'),[
+   puzzle('4ka3/2RPa4/2h6/1H7/9/9/9/9/9/3K5','3130 4130 1332'),
+   puzzle('4kh3/2R1a4/9/1H7/9/3R5/9/9/9/3K5','3530 4130 1332')
+  ]),
+ floor(28,'Bát giác mã',
+  '八角马',
+  'Mã ở góc cung giữ các điểm quanh Tướng',
+  'Mã ở góc ngoài của cung có thể nhìn tới tám điểm khi không bị cản chân. Giữ Mã tại đó để khóa lối thoát, rồi đưa Xe đến chiếu.',
+  line('4k4/3Ra4/3H5/9/9/9/9/9/9/4K4','3141 4050 4151'),[
+   puzzle('3k5/9/5Hh2/9/6R2/9/9/9/9/5K3','6434'),
+   puzzle('4k4/4aR3/5H3/9/9/9/9/9/9/4K4','5141 4030 4131')
+  ]),
+ floor(29,'Mã câu cá',
+  '钓鱼马',
+  'Mã đứng hàng thứ ba giữ hai lối trong cung',
+  'Đếm từ đáy bên Đen, đặt Mã ở hàng thứ ba, sát bên cung. Mã giữ một góc và điểm giữa cung để Xe có thể ép sát Tướng.',
+  line('4k4/9/4e1H1R/9/9/9/9/9/9/5K3','8280 4260 8060'),[
+   puzzle('4ka3/9/2H6/9/9/1R7/9/9/9/5K3','1510'),
+   puzzle('4k4/R3a4/2H6/9/9/9/9/9/9/3K5','0100 4130 0030')
+  ]),
+ floor(30,'Hổ hình mã',
+  '高钓马',
+  'Mã lùi một hàng vẫn giữ cửa cung',
+  'Từ hàng thứ tư tính từ đáy Đen, Mã khống chế điểm ngay trước Tướng ở mép cung. Để Mã giữ nguyên chỗ, dùng Xe chiếu theo hướng còn trống.',
+  line('5k3/9/9/6H2/R8/9/9/9/9/3K5','0400'),[
+   puzzle('3k5/9/9/2H3R2/9/9/9/9/9/5K3','6360'),
+   puzzle('4k4/9/R3e4/2H6/9/9/9/9/9/4K4','0242 4030 4232')
+  ],line('3k2e2/c3a4/3h5/p1H1p1R1r/9/9/P1P3P2/2H4C1/4A4/2E2K3','6360')),
+ floor(31,'Mã chiếu rút',
+  '闪马将',
+  'Rút Xe khỏi chân Mã',
+  'Mã đã ở đúng tầm nhưng bị Xe nhà cản chân. Dời Xe để Mã chiếu và dùng chính Xe giữ lối chạy của Tướng.',
+  line('3ak4/5RH2/9/9/9/9/9/9/9/5K3','5111'),[
+   puzzle('4k4/2HR5/9/9/9/9/9/9/9/3K5','3151'),
+   puzzle('4k4/2HRh4/9/9/9/9/9/9/9/4K4','3132 4050 3252')
+  ]),
+ floor(32,'Muộn sát',
+  '闷杀',
+  'Mã chiếu khi quân Đen tự bịt cửa',
+  'Nhìn xem Tướng có bị Sĩ và quân nhà bao quanh không. Nhảy Mã đến điểm chiếu có chân trống mà Đen không thể chặn.',
+  line('H2aka3/4h4/9/9/9/9/9/9/9/3K5','0021'),[
+   puzzle('H2aka3/4h4/9/9/9/9/9/9/9/3K5','0021'),
+   puzzle('2Haka3/4h4/9/9/9/9/9/9/9/5K3','2032')
+  ]),
+ floor(33,'Song quỷ xao môn',
+  '双鬼拍门',
+  'Hai Tốt áp sát hai bên cửa cung',
+  'Hai Tốt giữ hai cột sườn khiến Tướng khó lách sang bên. Chọn Tốt có quân bảo vệ để bước vào chiếu, giữ Tốt còn lại che đường thoát.',
+  line('4k4/3P1P3/9/9/9/9/9/9/9/5K3','5141'),[
+   puzzle('4k4/3PaP3/9/9/9/9/9/9/9/3K5','3141'),
+   puzzle('3ak4/3P1P3/9/9/9/9/9/9/9/3K5','3130')
+  ]),
+ floor(34,'Thái giám đuổi vua',
+  '太监追皇帝',
+  'Tốt tiến từng bước có quân bảo vệ',
+  'Tốt không thể lùi nên hãy tính trước chỗ đứng kế tiếp. Nhờ Tướng hoặc Xe bảo vệ, Tốt có thể đuổi Tướng đối phương đến tận đáy.',
+  line('9/5k3/9/5P3/9/4R4/9/9/9/5K3','5352 5150 5251'),[
+   puzzle('9/3k5/9/3P5/9/4R4/9/9/9/3K5','3332 3130 3231'),
+   puzzle('3k5/4h4/3P5/9/9/3R5/9/9/9/5K3','3231 3040 3130')
+  ]),
+ floor(35,'Tốt trung cung',
+  '小鬼坐龙庭',
+  'Tốt ở tâm cung giữ ba điểm',
+  'Tốt ở giữa cung địch có thể ăn tới trước và sang hai bên. Đừng vội dời Tốt, hãy dùng Xe đánh vào đường Tướng còn đứng.',
+  line('5k3/4P4/1h7/1R7/9/9/9/9/9/3K5','1353'),[
+   puzzle('3k5/4P4/6h2/9/9/6R2/9/9/9/5K3','6535'),
+   puzzle('3k5/4P4/3aR4/9/9/9/9/9/9/3K5','4232')
+  ],line('4kae2/c2PaP3/1h7/p3p1p1r/9/9/PRP3P2/2H3HC1/4A4/2EK5','3141')),
+ floor(36,'Song tướng / Chiếu đôi',
+  '双将',
+  'Một nước tạo hai đường chiếu',
+  'Xe rời chân Mã và đồng thời tự chiếu Tướng. Đen phải hóa giải cả hai đòn trong một lượt nên chỉ đỡ một đường là chưa đủ.',
+  line('4k4/4aRH2/3a5/9/9/9/9/9/9/5K3','5150'),[
+   puzzle('3ak4/2HRa4/9/9/9/9/9/9/9/3K5','3130'),
+   puzzle('4k4/2HRa4/5a3/9/9/9/9/9/9/3K5','3130')
+  ]),
+ floor(37,'Vây khốn hết nước',
+  '困毙',
+  'Đi một nước chờ để khóa lối cuối cùng',
+  'Trong cờ tướng, bên đến lượt mà không có nước hợp lệ sẽ thua dù không bị chiếu. Hãy đếm các lối Tướng có thể đi rồi khóa điểm cuối mà không chiếu.',
+  line('5k3/9/5P3/9/9/9/9/9/9/3K5','3949'),[
+   puzzle('3k5/9/9/9/9/4R4/9/9/9/5K3','4541',0,true),
+   puzzle('3k5/9/3P5/9/9/9/9/9/9/3K5','3949',0,true)
+  ]),
+ floor(38,'Xe thắng Mã',
+  '单车胜单马',
+  'Dồn Mã và Tướng vào cùng một hàng',
+  'Ở tàn cuộc, hãy tìm lúc Mã đứng xa Tướng và không được bảo vệ. Chiếu xiên bằng Xe để Tướng tránh đi rồi ăn Mã, đưa về thế Xe đấu Tướng trơ.',
+  line('1h2k4/9/9/9/9/7R1/9/9/9/5K3','7570 4041 7010'),[
+   puzzle('4k1h2/9/9/9/9/9/2R6/9/9/3K5','2620 4041 2060',420),
+   puzzle('1h2k4/9/9/9/7R1/9/9/9/9/5K3','7470 4041 7010',420)
+  ]),
+ floor(39,'Tổng hợp · Mã dẫn Pháo',
+  '马炮联攻',
+  'Mã ép Tướng, Pháo chặn lối',
+  'Mở đầu bằng một nước Ngọa tào mã. Sau khi Tướng chạy, tìm ngòi ngay trên hàng mới hoặc xếp hai Pháo vào cột sườn.',
+  line('3ak3C/9/9/5H3/9/9/9/9/9/5K3','5361 4041 8081'),[
+   puzzle('C3ka3/9/9/3H5/9/9/9/9/9/3K5','3321 4041 0001'),
+   puzzle('4k4/4h4/9/3H2C2/9/3C5/9/9/9/5K3','3321 4030 6333')
+  ]),
+ floor(40,'Tổng hợp · Phá cung',
+  '破宫绝杀',
+  'Phá quân giữ cung rồi chiếu dứt điểm',
+  'Nhìn xem Sĩ giữa đang che cho Tướng hay đang bị Pháo ghim. Dùng Xe mở cửa, rồi chọn Xe hoặc Mã kết thúc theo vị trí mới của Sĩ.',
+  line('3hk4/4a1R2/9/7H1/9/9/9/5R3/9/5K3','5750 4150 7352'),[
+   puzzle('4kae1C/3ha1R2/4e4/9/9/9/4C4/9/9/4K4','6141 4030 4140'),
+   puzzle('4khe2/2R1a4/9/1H7/9/9/3R5/9/9/3K5','3630 4130 1332')
+  ],line('4khe2/c1R1a4/1h7/pH2p1p1r/9/9/P1PR2P2/2H4C1/4A4/2EK5','3630'))
+]
+
+return {chapters,fromFen,techniques}
+})();
+modules["tower.js"]=(()=>{
+const {after,legal,check,notation,x,y}=modules["rules.js"];
+const {values}=modules["engine.js"];
+const {techniques,fromFen}=modules["techniques.js"];
+
+const floors=techniques.map(t=>({...t,level:t.n<=10?0:t.n<=25?1:2,scale:.75,
+ b:t.boss&&fromFen(t.boss.fen)}))
+const stars=helps=>Math.max(1,3-helps)
+function migrate(progress){
+ if(progress.towerVersion===2)return false
+ const reset=!!progress.stars?.length
+ if(reset)progress.legacyStars=progress.stars
+ progress.stars=[]
+ progress.towerVersion=2
+ return reset
+}
+const objectives={
+ 320:'Ăn Mã, có thể mất một Tốt',420:'Ăn Mã',455:'Ăn Pháo',500:'Thí Mã để ăn Xe',
+ 840:'Ăn cả hai Mã',920:'Ăn Xe',1340:'Ăn Xe và Mã'
+}
+function goal(p){
+ const target=p.stalemate?'Làm Đen hết nước mà không chiếu':objectives[p.material]||'Chiếu bí'
+ return target+' trong '+p.maxMoves+' nước Đỏ'
+}
+const same=(a,b)=>a.f===b.f&&a.t===b.t
+const won=(b,p)=>!legal(b,-1).length&&check(b,-1)!==p.stalemate
+const cost=p=>values[Math.abs(p)]
+// The authored line uses the engine's defence. Allow equivalent finishes and
+// alternate forced wins, including quiet first moves in two-turn problems.
+function attempt(g,m,p,line){
+ const b=g.b,next=after(b,m),reply=legal(next,-1)
+ if(same(m,line[0]))return {rest:line.slice(1)}
+ if(!p.material){
+  if(won(next,p))return {rest:[]}
+  if(!reply.length)return {error:p.stalemate?'Đây là chiếu bí. Hãy thử khóa lối mà không chiếu.':'Đen hết nước nhưng chưa bị chiếu. Hãy tìm đòn chiếu bí.'}
+  let defence=reply[0],rest
+  if(line.length===3){
+   for(const r of reply){
+    const child=after(next,r),wins=legal(child,1).filter(q=>won(after(child,q),p))
+    if(!wins.length){defence=r;rest=null;break}
+    if(!rest||wins.length<rest.count)rest={count:wins.length,moves:[r,wins[0]]}
+   }
+   if(rest)return {rest:rest.moves}
+  }
+  return {error:'Đen còn '+notation(next,defence)+'. '+(p.stalemate?'Hãy khóa cả đường này.':'Hãy chặn lối đỡ đó rồi chiếu bí.')}
+ }
+ const net=g.moves.reduce((v,a)=>v-Math.sign(a.taken)*cost(a.taken),0)+cost(b[m.t])
+ const counter=reply.find(r=>net-cost(next[r.t])<p.material&&next[r.t]>0)
+ if(net>=p.material&&!counter)return {rest:[]}
+ if(line.length===1){
+  if(counter)return {error:'Đen có thể ăn lại bằng '+notation(next,counter)+'. Hãy tính cả quân mình sẽ mất.'}
+  return {error:'Chưa ăn đủ quân. Mục tiêu là '+objectives[p.material].toLowerCase()+'.'}
+ }
+ if(!reply.length)return {error:'Bạn đã thắng ván, nhưng hãy thử lại để luyện cách ăn quân. '+p.idea}
+ if(line.length===3){
+  // For an unexpected try, show an actual refutation or accept a forced gain.
+  let best
+  for(const r of reply){
+   const child=after(next,r)
+   let answer
+   for(const q of legal(child,1,-1,true)){
+    const last=after(child,q)
+    const loss=Math.max(0,...legal(last,-1,-1,true).map(t=>cost(last[t.t])))
+    const score=net-cost(next[r.t])+cost(child[q.t])-loss
+    if(!answer||answer.score<score)answer={score,moves:[r,q]}
+   }
+   if(!answer||answer.score<p.material)
+    return {error:'Sau '+notation(next,r)+', bạn không thể ăn đủ quân an toàn ở lượt cuối. '+p.idea}
+   if(!best||answer.score<best.score)best=answer
+  }
+  return {rest:best.moves}
+ }
+ return {error:'Hãy ăn quân đầu tiên sao cho Mã chiếu và Xe còn đường quay lại.'}
+}
+
+function remove(b,i){
+ const a=b.slice();a[i]=0;return a
+}
+// Identify tactics in the live game, even after the opening position changes.
+function bossHint(b,floor){
+ if(b.every((p,i)=>p===floor.b[i]))return {move:floor.boss.solution[0],technique:floor}
+ const moves=legal(b,1)
+ for(const m of moves){
+  const n=after(b,m)
+  if(!check(n,-1)||legal(n,-1).length)continue
+  const k=n.indexOf(-1)
+  let number
+  for(const [i,p] of n.entries()){
+   if(p!==5||x(i)!==x(k)&&y(i)!==y(k))continue
+   const screens=[]
+   const stride=x(i)===x(k)?9:1
+   for(let j=Math.min(i,k)+stride;j<Math.max(i,k);j+=stride)
+    if(n[j])screens.push(n[j])
+   if(screens.length!==1)continue
+   if(screens[0]===6)number=25
+   if(screens[0]===5)number=y(k)===y(i)?18:x(k)===4?16:17
+  }
+  const general=n.indexOf(1)
+  if(!number&&legal(remove(n,general),-1,k).some(r=>x(r.t)===x(general)))number=10
+  if(b[m.f]===4&&check(remove(n,m.t),-1)&&
+   n.some((p,i)=>p===6&&!check(remove(n,i),-1)))number=31
+  return {move:m,technique:number<=floor.n?floors[number-1]:null,mate:true}
+ }
+ for(const m of moves){
+  if(b[m.f]!==6)continue
+  const n=after(b,m),targets=legal(n,1,m.t,true).filter(q=>[4,5].includes(-n[q.t]))
+  const royal=check(n,-1)
+  if(targets.length<(royal?1:2))continue
+  if(legal(n,-1).every(r=>{
+   const child=after(n,r)
+   return legal(child,1,m.t,true).some(q=>targets.some(t=>q.t===(t.t===r.f?r.t:t.t)))
+  }))return {move:m,technique:floors[royal?1:0]}
+ }
+ return null
+}
+
+return {floors,stars,migrate,goal,attempt,bossHint}
 })();
 modules["online.js"]=(()=>{
 // Chỉ tải thư viện khi vào phòng. Chế độ tệp cục bộ luôn dùng được khi không có mạng.
@@ -383,6 +837,9 @@ function connect(mode,id,cb){
   })
   socket.on('problem',cb.error)
   socket.on('emoji',cb.emoji)
+  socket.on('chat',cb.chat)
+  socket.on('chatHistory',cb.chatHistory)
+  socket.on('chatError',cb.chatError)
   socket.on('connect_error',()=>cb.status('Chưa kết nối được máy chủ. Đang thử lại…'))
   socket.on('disconnect',reason=>cb.status(reason==='io server disconnect'?'Phòng đã mở ở cửa sổ khác.':'Mất kết nối. Đang vào lại phòng…'))
  }
@@ -394,6 +851,11 @@ function connect(mode,id,cb){
   document.head.append(script)
  }
  return {
+  chat(text){
+   if(!socket?.connected)return false
+   socket.emit('chat',text)
+   return true
+  },
   send(type,info={}){if(socket?.connected)socket.emit('action',{type,...info})},
   close(){closed=true;socket?.removeAllListeners();socket?.disconnect()
    if(location.search)history.replaceState(null,'',location.pathname)
@@ -402,6 +864,307 @@ function connect(mode,id,cb){
 }
 
 return {connect}
+})();
+modules["audio.js"]=(()=>{
+let context,master,mix,wood,noiseBuffer,volume=.9
+
+function setVolume(value){
+ volume=Math.max(0,Math.min(1,value))
+ if(master)master.gain.setTargetAtTime(volume,context.currentTime,.008)
+}
+function gain(output,value){
+ const node=context.createGain()
+ node.gain.value=value
+ node.connect(output)
+ return node
+}
+function saturate(output,drive){
+ const node=context.createWaveShaper()
+ node.curve=Float32Array.from({length:2049},(_,i)=>.98*Math.tanh(drive*(i/1024-1)))
+ node.oversample='2x'
+ node.connect(output)
+ return node
+}
+function setup(){
+ master=gain(context.destination,volume)
+ const compressor=context.createDynamicsCompressor()
+ compressor.threshold.value=-12
+ compressor.knee.value=8
+ compressor.ratio.value=5
+ compressor.attack.value=.002
+ compressor.release.value=.16
+ // Leave headroom for simultaneous check and capture transients.
+ compressor.connect(saturate(master,1.35))
+ mix=gain(compressor,.85)
+ wood=saturate(mix,2.4)
+
+ // Reuse one noise bed and one short stereo room for the entire session.
+ const rate=context.sampleRate
+ noiseBuffer=context.createBuffer(1,rate,rate)
+ const data=noiseBuffer.getChannelData(0)
+ for(let i=0;i<data.length;i++)data[i]=Math.random()*2-1
+ const room=context.createConvolver(),impulse=context.createBuffer(2,Math.floor(rate*.47),rate)
+ for(let ch=0;ch<2;ch++){
+  const samples=impulse.getChannelData(ch)
+  for(let i=Math.floor(.012*rate);i<samples.length;i++){
+   samples[i]=(Math.random()*2-1)*(1-i/samples.length)**4
+  }
+ }
+ room.buffer=impulse
+ wood.connect(room)
+ room.connect(gain(mix,.28))
+}
+function unlock(){
+ const Audio=window.AudioContext||window.webkitAudioContext
+ if(!Audio)return
+ try{
+  context??=new Audio({latencyHint:'interactive'})
+  if(context.state!=='running')context.resume().catch(()=>{})
+  if(!master)setup()
+ }catch{
+  // A browser can deny audio. Retry on the next gesture.
+  context=master=null
+ }
+}
+
+function vary(amount){return 1+amount*(2*Math.random()-1)}
+
+// Schedule every layer on the audio clock, including the delayed signature.
+function sound(type,piece=0,power=1,check=false,mate=false){
+ if(!master||!volume)return
+ const now=context.currentTime,pitch=vary(.045),level=vary(.06)
+ function envelope(source,bus,delay,duration,peak,attack){
+  const t=now+delay,node=gain(bus,0),g=node.gain
+  source.connect(node)
+  g.setValueAtTime(0,t)
+  g.linearRampToValueAtTime(peak*level,t+attack)
+  g.exponentialRampToValueAtTime(peak*.001,t+duration)
+  return t
+ }
+ function tone(bus,delay,hz,end,duration,peak,wave='sine',attack=.002){
+  const o=context.createOscillator()
+  o.type=wave
+  const t=envelope(o,bus,delay,duration,peak,attack)
+  o.frequency.setValueAtTime(hz*pitch,t)
+  o.frequency.exponentialRampToValueAtTime(end*pitch,t+Math.min(duration*.65,.28))
+  o.start(t);o.stop(t+duration)
+ }
+ function noise(bus,delay,hz,end,q,duration,peak,attack=.001){
+  const s=context.createBufferSource(),filter=context.createBiquadFilter()
+  s.buffer=noiseBuffer
+  filter.type='bandpass';filter.Q.value=q
+  const t=envelope(filter,bus,delay,duration,peak,attack)
+  filter.frequency.setValueAtTime(hz*pitch,t)
+  filter.frequency.exponentialRampToValueAtTime(end*pitch,t+duration)
+  s.connect(filter);s.start(t,Math.random()*(1-duration));s.stop(t+duration)
+ }
+ function signature(kind,k){
+  const t=.105
+  switch(kind){
+   case 4: // Xe – rolling thunder
+    for(let i=0;i<3;i++){
+     noise(wood,t+i*.115,290-i*55,62,.55,.68,k*2.6,.022)
+     tone(mix,t+i*.115,85-i*9,38,.46,k*.36,'triangle',.015)
+    }
+    break
+   case 6: // Mã – sweeping wind
+    noise(wood,t,2450,170,.85,.44,k*1.45,.093)
+    break
+   case 5: // Pháo – blast and rumble
+    noise(wood,t,3700,90,.45,.55,k*1.85)
+    tone(wood,t,155,32,.52,k*.72,'triangle')
+    break
+   case 7: // Tốt – inharmonic metal strike
+    for(const f of [790,1260,2080,3130])tone(mix,t,f,f*.994,.44,k*135/f)
+    break
+   case 1: // Tướng – beating, detuned growl
+    for(const f of [71,76,114])tone(wood,t,f,39,.81,k*.27,'sawtooth',.07)
+    noise(wood,t,840,160,1.6,.76,k*1.55,.085)
+    break
+   default: // Sĩ, Tượng – scattering crystal
+    for(let i=0;i<8;i++){
+     const f=(1170+320*i)*vary(.08)
+     tone(mix,t+i*.023,f,f*1.015,.39,k*.095)
+    }
+  }
+ }
+ function drum(t,k){
+  noise(mix,t,820,320,1,.13,k*.83)
+  tone(mix,t,166,58,.52,k*.89)
+  tone(mix,t,248,158,.34,k*.34,'triangle')
+ }
+ function gong(t,k){
+  noise(wood,t,1350,390,1,.23,k*.94)
+  for(const [i,f] of [174,177,268,403,593,942,1437].entries()){
+   const hz=f*(mate?.73:1)
+   tone(mix,t,hz*1.03,hz,(mate?3:1.7)-i*.14,k*.37/(1+i*.46),'sine',.024)
+  }
+ }
+ if(type==='tap')return tone(mix,0,650,485,.075,.095)
+ if(type==='chat'){
+  tone(mix,0,740,740,.17,.055)
+  return tone(mix,.065,988,988,.22,.045)
+ }
+ const capture=type==='capture',k=.7+.3*power
+ // Contact tick, resonant hardwood face and the hollow board underneath.
+ const bus=capture?wood:mix,hit=capture?k:.67
+ noise(bus,0,2250,1550,1.6,.055,hit*1.65)
+ tone(bus,0,610,495,.082,hit*.31)
+ tone(bus,.003,123,64,.19,hit*.78)
+ if(capture){
+  noise(wood,0,3900,960,.78,.094,k*1.62)
+  noise(wood,.017,1260,580,1.2,.13,k*1.3)
+  tone(mix,0,60,35,.42,k*1.18)
+  tone(wood,.006,190,77,.32,k*.61,'triangle')
+  signature(Math.abs(piece),k)
+ }
+ if(mate){
+  for(let i=0;i<7;i++)drum(.04+i*.074,.43+i*.09)
+  drum(.59,1.23);gong(.59,1.55)
+ }else if(check){
+  drum(.044,1);gong(.17,1)
+ }
+}
+
+function vibrate(capture,power,check,mate){
+ const pulse=ms=>Math.round(ms*(.75+.5*power))
+ const pattern=mate?[80,40,80,40,160,60,220]:check?[60,40,60]:
+  capture?[pulse(40),30,pulse(80)]:15
+ try{window.navigator?.vibrate?.(pattern)}catch{}
+}
+
+return {setVolume,unlock,sound,vibrate}
+})();
+modules["chat.js"]=(()=>{
+const {sound}=modules["audio.js"];
+
+const phrases=['Chào bạn!','Nước hay!','Đợi mình chút','Chơi thêm ván nữa?','Cảm ơn ván cờ!']
+const $=id=>document.getElementById(id)
+
+// Only static controls go in the game template. All room content is plain text.
+const chatPanel=`<dialog id="chat" aria-labelledby="chatTitle">
+ <header><h3 id="chatTitle">Trò chuyện</h3>
+  <label><input type="checkbox" id="chatMute">Tắt chat đối thủ</label>
+  <button id="chatClose" aria-label="Đóng trò chuyện" autofocus>×</button>
+ </header>
+ <div id="chatLog" role="log" aria-label="Tin nhắn trong phòng" tabindex="0"></div>
+ <div id="chatError" role="status"></div>
+ <div id="phrases" aria-label="Gửi nhanh"></div>
+ <form id="chatForm">
+  <input type="text" id="chatText" placeholder="Nhập tin nhắn…" aria-label="Tin nhắn, tối đa 200 ký tự" autocomplete="off" enterkeyhint="send">
+  <button class="primary" type="submit">Gửi</button>
+ </form>
+</dialog>`
+
+function createChat(connection,id){
+ const key='ky.chatMute.'+id
+ let muted=false,messages=[],unread=0,panel,log,input,bubble,timer,lastDraft=''
+ try{muted=sessionStorage.getItem(key)==='1'}catch{}
+ const time=new Intl.DateTimeFormat('vi-VN',{hour:'2-digit',minute:'2-digit'})
+ const opponent=m=>!m.system&&!m.mine
+
+ function badge(){
+  $('unread').textContent=unread?String(unread):''
+ }
+ function row(m){
+  const line=document.createElement('p'),stamp=document.createElement('time')
+  line.className=m.system?'system':m.mine?'mine':'theirs'
+  line.textContent=m.text
+  stamp.textContent=time.format(m.at)
+  line.append(stamp)
+  return line
+ }
+ function refresh(){
+  log.replaceChildren(...messages.filter(m=>!muted||!opponent(m)).map(row))
+  log.scrollTop=log.scrollHeight
+ }
+ function receive(m){
+  messages.push(m)
+  if(messages.length>50)messages.shift()
+  if(muted&&opponent(m))return
+  if(panel.open){
+   const follow=m.mine||log.scrollHeight-log.scrollTop-log.clientHeight<32
+   log.append(row(m))
+   if(log.childElementCount>50)log.firstChild.remove()
+   if(follow)log.scrollTop=log.scrollHeight
+  }else if(opponent(m)){
+   unread++;badge()
+   bubble.textContent=m.text
+   clearTimeout(timer)
+   timer=setTimeout(()=>bubble.textContent='',3000)
+   sound('chat')
+  }
+ }
+ function error(text){
+  $('chatError').textContent=text
+  if(!input.value)input.value=lastDraft
+ }
+ function send(text,typed){
+  lastDraft=''
+  text=text.trim().normalize('NFC')
+  if(!text)return
+  if([...text].length>200)return error('Tin nhắn tối đa 200 ký tự.')
+  if(!connection.chat(text))return error('Mất kết nối. Hãy thử lại khi vào lại phòng.')
+  $('chatError').textContent=''
+  if(typed){lastDraft=text;input.value='';input.focus()}
+ }
+ // Keep the composer above the software keyboard when only the visual viewport shrinks.
+ const viewport=window.visualViewport
+ function fit(){
+  if(!viewport)return
+  panel.style.bottom=Math.max(0,window.innerHeight-viewport.height-viewport.offsetTop)+'px'
+  panel.style.maxHeight=Math.floor(viewport.height*.83)+'px'
+ }
+ function open(){
+  unread=0;badge()
+  clearTimeout(timer);bubble.textContent=''
+  fit()
+  viewport?.addEventListener('resize',fit)
+  viewport?.addEventListener('scroll',fit)
+  panel.showModal()
+  refresh()
+  if(matchMedia('(pointer:fine)').matches)input.focus()
+ }
+ function detach(){
+  viewport?.removeEventListener('resize',fit)
+  viewport?.removeEventListener('scroll',fit)
+ }
+ function close(){
+  clearTimeout(timer);bubble.textContent=''
+  detach()
+  panel.close()
+ }
+ function mount(seat){
+  panel=$('chat');log=$('chatLog');input=$('chatText')
+  bubble=document.createElement('div')
+  bubble.className='chatBubble'
+  bubble.setAttribute('role','status')
+  seat.append(bubble)
+  panel.onclose=detach
+  panel.onclick=e=>{if(e.target===panel&&e.clientY<panel.getBoundingClientRect().top)close()}
+  $('chatClose').onclick=close
+  $('chatMute').checked=muted
+  $('chatMute').onchange=e=>{
+   muted=e.target.checked
+   try{sessionStorage.setItem(key,muted?'1':'0')}catch{}
+   refresh()
+  }
+  for(const text of phrases){
+   const button=document.createElement('button')
+   button.textContent=text
+   button.onclick=()=>send(text,false)
+   $('phrases').append(button)
+  }
+  $('chatForm').onsubmit=e=>{e.preventDefault();send(input.value,true)}
+  input.oninput=()=>$('chatError').textContent=''
+ }
+ return {mount,badge,open,close,receive,error,restore(list){
+  messages=list
+  if(panel.open)refresh()
+ }}
+}
+
+return {chatPanel,createChat}
 })();
 modules["effects.js"]=(()=>{
 const tau=2*Math.PI
@@ -612,172 +1375,6 @@ function burst(c,start,end,hit,token,paintPieces){
 }
 
 return {burst}
-})();
-modules["audio.js"]=(()=>{
-let context,master,mix,wood,noiseBuffer,volume=.9
-
-function setVolume(value){
- volume=Math.max(0,Math.min(1,value))
- if(master)master.gain.setTargetAtTime(volume,context.currentTime,.008)
-}
-function gain(output,value){
- const node=context.createGain()
- node.gain.value=value
- node.connect(output)
- return node
-}
-function saturate(output,drive){
- const node=context.createWaveShaper()
- node.curve=Float32Array.from({length:2049},(_,i)=>.98*Math.tanh(drive*(i/1024-1)))
- node.oversample='2x'
- node.connect(output)
- return node
-}
-function setup(){
- master=gain(context.destination,volume)
- const compressor=context.createDynamicsCompressor()
- compressor.threshold.value=-12
- compressor.knee.value=8
- compressor.ratio.value=5
- compressor.attack.value=.002
- compressor.release.value=.16
- // Leave headroom for simultaneous check and capture transients.
- compressor.connect(saturate(master,1.35))
- mix=gain(compressor,.85)
- wood=saturate(mix,2.4)
-
- // Reuse one noise bed and one short stereo room for the entire session.
- const rate=context.sampleRate
- noiseBuffer=context.createBuffer(1,rate,rate)
- const data=noiseBuffer.getChannelData(0)
- for(let i=0;i<data.length;i++)data[i]=Math.random()*2-1
- const room=context.createConvolver(),impulse=context.createBuffer(2,Math.floor(rate*.47),rate)
- for(let ch=0;ch<2;ch++){
-  const samples=impulse.getChannelData(ch)
-  for(let i=Math.floor(.012*rate);i<samples.length;i++){
-   samples[i]=(Math.random()*2-1)*(1-i/samples.length)**4
-  }
- }
- room.buffer=impulse
- wood.connect(room)
- room.connect(gain(mix,.28))
-}
-function unlock(){
- const Audio=window.AudioContext||window.webkitAudioContext
- if(!Audio)return
- try{
-  context??=new Audio({latencyHint:'interactive'})
-  if(context.state!=='running')context.resume().catch(()=>{})
-  if(!master)setup()
- }catch{
-  // A browser can deny audio. Retry on the next gesture.
-  context=master=null
- }
-}
-
-function vary(amount){return 1+amount*(2*Math.random()-1)}
-
-// Schedule every layer on the audio clock, including the delayed signature.
-function sound(type,piece=0,power=1,check=false,mate=false){
- if(!master||!volume)return
- const now=context.currentTime,pitch=vary(.045),level=vary(.06)
- function envelope(source,bus,delay,duration,peak,attack){
-  const t=now+delay,node=gain(bus,0),g=node.gain
-  source.connect(node)
-  g.setValueAtTime(0,t)
-  g.linearRampToValueAtTime(peak*level,t+attack)
-  g.exponentialRampToValueAtTime(peak*.001,t+duration)
-  return t
- }
- function tone(bus,delay,hz,end,duration,peak,wave='sine',attack=.002){
-  const o=context.createOscillator()
-  o.type=wave
-  const t=envelope(o,bus,delay,duration,peak,attack)
-  o.frequency.setValueAtTime(hz*pitch,t)
-  o.frequency.exponentialRampToValueAtTime(end*pitch,t+Math.min(duration*.65,.28))
-  o.start(t);o.stop(t+duration)
- }
- function noise(bus,delay,hz,end,q,duration,peak,attack=.001){
-  const s=context.createBufferSource(),filter=context.createBiquadFilter()
-  s.buffer=noiseBuffer
-  filter.type='bandpass';filter.Q.value=q
-  const t=envelope(filter,bus,delay,duration,peak,attack)
-  filter.frequency.setValueAtTime(hz*pitch,t)
-  filter.frequency.exponentialRampToValueAtTime(end*pitch,t+duration)
-  s.connect(filter);s.start(t,Math.random()*(1-duration));s.stop(t+duration)
- }
- function signature(kind,k){
-  const t=.105
-  switch(kind){
-   case 4: // Xe – rolling thunder
-    for(let i=0;i<3;i++){
-     noise(wood,t+i*.115,290-i*55,62,.55,.68,k*2.6,.022)
-     tone(mix,t+i*.115,85-i*9,38,.46,k*.36,'triangle',.015)
-    }
-    break
-   case 6: // Mã – sweeping wind
-    noise(wood,t,2450,170,.85,.44,k*1.45,.093)
-    break
-   case 5: // Pháo – blast and rumble
-    noise(wood,t,3700,90,.45,.55,k*1.85)
-    tone(wood,t,155,32,.52,k*.72,'triangle')
-    break
-   case 7: // Tốt – inharmonic metal strike
-    for(const f of [790,1260,2080,3130])tone(mix,t,f,f*.994,.44,k*135/f)
-    break
-   case 1: // Tướng – beating, detuned growl
-    for(const f of [71,76,114])tone(wood,t,f,39,.81,k*.27,'sawtooth',.07)
-    noise(wood,t,840,160,1.6,.76,k*1.55,.085)
-    break
-   default: // Sĩ, Tượng – scattering crystal
-    for(let i=0;i<8;i++){
-     const f=(1170+320*i)*vary(.08)
-     tone(mix,t+i*.023,f,f*1.015,.39,k*.095)
-    }
-  }
- }
- function drum(t,k){
-  noise(mix,t,820,320,1,.13,k*.83)
-  tone(mix,t,166,58,.52,k*.89)
-  tone(mix,t,248,158,.34,k*.34,'triangle')
- }
- function gong(t,k){
-  noise(wood,t,1350,390,1,.23,k*.94)
-  for(const [i,f] of [174,177,268,403,593,942,1437].entries()){
-   const hz=f*(mate?.73:1)
-   tone(mix,t,hz*1.03,hz,(mate?3:1.7)-i*.14,k*.37/(1+i*.46),'sine',.024)
-  }
- }
- if(type==='tap')return tone(mix,0,650,485,.075,.095)
- const capture=type==='capture',k=.7+.3*power
- // Contact tick, resonant hardwood face and the hollow board underneath.
- const bus=capture?wood:mix,hit=capture?k:.67
- noise(bus,0,2250,1550,1.6,.055,hit*1.65)
- tone(bus,0,610,495,.082,hit*.31)
- tone(bus,.003,123,64,.19,hit*.78)
- if(capture){
-  noise(wood,0,3900,960,.78,.094,k*1.62)
-  noise(wood,.017,1260,580,1.2,.13,k*1.3)
-  tone(mix,0,60,35,.42,k*1.18)
-  tone(wood,.006,190,77,.32,k*.61,'triangle')
-  signature(Math.abs(piece),k)
- }
- if(mate){
-  for(let i=0;i<7;i++)drum(.04+i*.074,.43+i*.09)
-  drum(.59,1.23);gong(.59,1.55)
- }else if(check){
-  drum(.044,1);gong(.17,1)
- }
-}
-
-function vibrate(capture,power,check,mate){
- const pulse=ms=>Math.round(ms*(.75+.5*power))
- const pattern=mate?[80,40,80,40,160,60,220]:check?[60,40,60]:
-  capture?[pulse(40),30,pulse(80)]:15
- try{window.navigator?.vibrate?.(pattern)}catch{}
-}
-
-return {setVolume,unlock,sound,vibrate}
 })();
 modules["ui/board.js"]=(()=>{
 const {x,y,glyph,check,legal,names,color}=modules["rules.js"];
@@ -1356,6 +1953,7 @@ const paths={
  resign:'M5 21V4q4-3 8 0t7 0v10q-4 3-7 0t-8 0',
  new:'M20 5v6h-6m6-1a8 8 0 1 0-2 8',
  emoji:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M8 14q4 6 8 0M9 9h.1M15 9h.1',
+ chat:'M8 18l-5 4V6a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3z M8 9h8M8 13h5',
  draw:'M4 9h16M4 15h16'
 }
 function icon(id,size=22){
@@ -1369,8 +1967,10 @@ modules["app.js"]=(()=>{
 const {game,play,undo,legal,check,after,notation,explain,names,color}=modules["rules.js"];
 const {levels,values}=modules["engine.js"];
 const {lessons,advice,puzzleReply}=modules["tutorial.js"];
-const {floors,stars}=modules["tower.js"];
+const {floors,stars,migrate,goal,attempt,bossHint}=modules["tower.js"];
+const {chapters,fromFen}=modules["techniques.js"];
 const {connect}=modules["online.js"];
+const {createChat,chatPanel}=modules["chat.js"];
 const {Board,paintMiniatures}=modules["ui/board.js"];
 const {icon,art}=modules["icons.js"];
 const {unlock,sound,setVolume}=modules["audio.js"];
@@ -1409,6 +2009,7 @@ function header(title){
  $('top').innerHTML=(title?round('back','Quay lại')+`<h2>${title}</h2>`:'')+round('sound',opt.sound?'Tắt âm thanh':'Bật âm thanh',opt.sound?'sound':'mute')+round('settings','Cài đặt')
 }
 function screen(title,html,go=home,cls=''){
+ session?.chat?.close()
  session?.board?.destroy()
  window.clearInterval?.(session?.watch)
  session?.worker?.terminate();session=null
@@ -1418,9 +2019,10 @@ function screen(title,html,go=home,cls=''){
 }
 function home(){
  connection?.close();connection=null
- const modes=[['learn','Luyện tập','Học từ đầu · '+progress.done+'/'+lessons.length+' bài'],['ai','Đấu với máy','5 cấp độ từ Tập sự đến Cao thủ'],['tower','Leo tháp','Tầng '+Math.min(30,progress.stars.length+1)+'/30 · '+progress.stars.reduce((a,b)=>a+b,0)+' sao']]
+ const modes=[['learn','Luyện tập','Học từ đầu · '+progress.done+'/'+lessons.length+' bài'],['ai','Đấu với máy','5 cấp độ từ Tập sự đến Cao thủ'],['tower','Leo tháp','Tầng '+Math.min(floors.length,progress.stars.length+1)+'/'+floors.length+' · '+progress.stars.reduce((a,b)=>a+b,0)+' sao']]
  screen('',`<div class="logo"><h1>Cờ Tướng</h1><span class="seal" aria-hidden="true">象棋</span><div class="tag">Kỳ đạo giang hồ</div></div>
  <div class="menu">${modes.map(([id,title,sub],i)=>button(id,art(i)+`<span><strong>${title}</strong><small>${sub}</small></span>`+icon('next',24),'mode '+['green','red','blue'][i])).join('')}
+ ${button('book','Sổ bí kíp · '+collected(),'book-link')}
  <div class="divider">Đối kháng</div>
  <div class="pvp">${[['local','Chơi cùng máy'],['invite','Mời bạn bè'],['queue','Tìm trận ngẫu nhiên']].map(([id,title],i)=>button(id,art(i+3)+title)).join('')}</div></div>`,null,'home')
 }
@@ -1457,17 +2059,33 @@ function learn(){
  ${button('lesson-'+Math.min(n,lessons.length-1),n?'Tiếp tục luyện tập':'Bắt đầu bài đầu tiên','primary')}</div>
  <div class="stack">${lessons.map((l,i)=>button('lesson-'+i,`<span class="number">${i<n?'✓':i+1}</span>${l.title}${icon(i>n?'lock':'next',19)}`,'row '+(i===n?'current':''),i>n?'disabled':'')).join('')}</div>`)
 }
+const collected=()=> 'Đã thu thập '+progress.stars.length+'/'+floors.length
+const starText=n=>'★'.repeat(n)+'☆'.repeat(3-n)
 function tower(){
  const n=progress.stars.length
- screen('Leo tháp',`<div class="panel flex">${art(2)}<div><h3>Tháp Thiên Vân · ${n}/30</h3><small>Thắng để mở tầng kế. Mỗi tầng có tối đa 3 sao.</small></div></div>
- <div class="tower">${floors.map((f,i)=>button('floor-'+i,`<span class="number">${f.n}</span><span>${f.name}<br><small>${f.goal}</small><br><span class="stars">${'★'.repeat(progress.stars[i]||0)+'☆'.repeat(3-(progress.stars[i]||0))}</span></span>${icon(i>n?'lock':'next',18)}`,'row '+(i===Math.min(n,29)?'current':''),i>n?'disabled':'')).join('')}</div>`)
+ screen('Leo tháp',`<div class="panel between"><div><h3>Tháp Thiên Vân</h3><small>${collected()}</small></div>${button('book','Sổ bí kíp')}</div>
+ <div class="tower">${floors.map((f,i)=>{
+  const heading=f.chapter!==floors[i-1]?.chapter?`<h3 class="chapter">${chapters.indexOf(f.chapter)+1} · ${f.chapter}</h3>`:''
+  return button('floor-'+i,`<span class="number">${f.n}</span><span>${f.name}<br><small>${f.puzzles.length} thế cờ${f.boss?' · Boss ⚔ '+levels[f.level]:''}</small><br><span class="stars">${starText(progress.stars[i]||0)}</span></span>${icon(i>n?'lock':'next',18)}`,'row '+(i===Math.min(n,floors.length-1)?'current':''),i>n?'disabled':'')+heading
+ }).join('')}</div>`)
  document.querySelector('.current')?.scrollIntoView({block:'center'})
 }
-function floorInfo(i){
+function book(){
+ screen('Sổ bí kíp',`<div class="panel between"><h3>${collected()}</h3>${button('tower','Leo tháp')}</div>`+
+ chapters.map((chapter,k)=>`<h3 class="chapter">${k+1} · ${chapter}</h3><div class="cards">${floors.filter(f=>f.chapter===chapter).map(f=>{
+  const i=f.n-1,s=progress.stars[i]
+  return button('card-'+i,`<small>Tầng ${f.n}</small><span class="crest">${s?f.chineseName:'象'}</span>
+   <strong>${s?f.name:'Chưa mở'}</strong>${s?'<span class="stars">'+starText(s)+'</span>':icon('lock',18)}`,'scroll-card',s?'':'disabled')
+ }).join('')}</div>`).join(''))
+}
+function floorInfo(i,review=false){
  const f=floors[i]
- dialog('Tầng '+f.n+' · '+f.name,`<h3>${f.goal}</h3><p>${f.puzzle?'Giải thế cờ bằng các nước chiếu liên tiếp.':'Máy ở mức '+levels[f.level]+'. Bạn cầm Đỏ.'}</p>
- <small>Thắng được 2 sao. Đạt 3 sao khi thắng trong 60 nước mà không cần trợ giúp. Dùng gợi ý, hối cờ hoặc thử sai từ hai lần trở lên chỉ được 1 sao.</small>`,
- button('close','Quay lại')+button('climb-'+i,'Khiêu chiến','primary'))
+ if(!f||i>progress.stars.length||review&&!progress.stars[i])return
+ dialog('Bí kíp · Tầng '+f.n,`<div class="manual"><small>${f.chapter}</small>
+  <h2>${f.name}</h2><div lang="zh">${f.chineseName}</div>
+  <p>${f.explanation}</p><strong>${f.keyIdea}</strong></div>
+  <small>${f.puzzles.length} thế cờ${f.boss?' · Boss đấu máy '+levels[f.level]:''}. Giải đúng hết, không cần trợ giúp được 3 sao. Một lần được 2 sao, từ hai lần được 1 sao. Mỗi lần gợi ý hoặc hối cờ tính một lần.</small>`,
+ button('close','Quay lại')+button((review?'review-':'climb-')+i,'Xem minh họa','primary'))
 }
 function openLesson(i,j=0){
  const step=lessons[i].steps[j]
@@ -1481,9 +2099,105 @@ function advance(){
  if(i===progress.done){progress.done++;progress.step=0;persist()}
  dialog('Hoàn thành bài '+(i+1),`<p>Bạn đã nắm được bài “${lessons[i].title}”. Tiếp theo là ${lessons[i+1].title}.</p>`,button('learn','Danh sách')+button('lesson-'+(i+1),'Bài tiếp theo','primary'))
 }
-function climb(i){
+function climb(i,review=false){
  const floor=floors[i]
- start({kind:'tower',floor,level:floor.level,step:floor.puzzle?{...floor.puzzle,puzzle:true}:null})
+ if(!floor||i>progress.stars.length)return
+ towerStep({floor,review,helps:0},-1)
+}
+function towerStep({floor,review,helps},j){
+ const config={kind:'tower',floor,review,helps,j,level:floor.level}
+ if(j===floor.puzzles.length)return start(config)
+ const demo=j<0,data=demo?floor.demo:floor.puzzles[j]
+ const step={...data,b:fromFen(data.fen),s:data.sideToMove,demo,puzzle:!demo,line:data.solution,
+  idea:floor.keyIdea,text:demo?floor.keyIdea:goal(data)}
+ start({...config,step})
+}
+function towerTools(a){
+ const {floor,j,done,step,busy}=a
+ const last=j===floor.puzzles.length-1
+ const label=last?floor.boss?'Đấu Boss':'Nhận sao':j<0?'Giải thế':'Thế tiếp'
+ $('tools').innerHTML='<div class="actions">'+button('repeat',j<0?'Xem lại':'Làm lại')+
+  (step.demo?(done?'':button('pauseDemo',a.paused?'Xem tiếp':'Tạm dừng')):button('hint',a.focus?'Chỉ đích':'Gợi ý','',busy||done||a.hint?'disabled':''))+
+  button('proceed',label,'primary',done?'':'disabled')+'</div>'
+}
+function pauseDemo(){
+ const a=session
+ if(!a?.step?.demo||!a.floor||a.done)return
+ a.paused=!a.paused
+ towerTools(a)
+ if(!a.paused&&a.resume){
+  const resume=a.resume
+  a.resume=null
+  resume()
+ }
+}
+function towerDemo(){
+ const a=session,{g,step}=a
+ a.busy=true
+ function schedule(fn,ms){
+  later(()=>{
+   if(a.paused)a.resume=fn
+   else fn()
+  },ms)
+ }
+ function preview(){
+  const m=step.line[g.moves.length]
+  a.hint=m
+  feedback(color(g.s)+' · '+notation(g.b,m)+(g.b[m.t]?' · ăn '+names[Math.abs(g.b[m.t])]:''))
+  paint()
+  schedule(()=>{
+   play(g,m);a.hint=null
+   a.done=g.moves.length===step.line.length
+   render(g.moves.at(-1))
+   if(a.done){
+    a.busy=false
+    const taken=g.moves.filter(q=>q.taken<0).map(q=>names[-q.taken])
+    feedback(g.result?.why||'Đỏ đã ăn '+taken.join(' và ')+'. Đến lượt bạn tự giải.')
+   }else{
+    const targets=legal(g.b,1,m.t,true).map(q=>names[-g.b[q.t]])
+    if(g.s===-1&&targets.length)feedback((check(g.b,-1)?'Chiếu! ':'')+'Đỏ đang nhắm vào '+targets.join(' và ')+'.')
+    else if(check(g.b,-1))feedback('Tướng Đen đang bị chiếu. Hãy xem Đen đỡ thế nào.')
+    schedule(preview,1150)
+   }
+  },1600)
+ }
+ preview()
+}
+function solveTower(m){
+ const a=session,{step,g}=a
+ const {rest,error}=attempt(g,m,step,step.line)
+ if(error){a.helps++;a.selected=null;paint();return feedback(error)}
+ play(g,m)
+ a.hint=a.focus=a.selected=null
+ a.done=!rest.length
+ a.busy=!a.done
+ render(g.moves.at(-1))
+ if(a.done){
+  feedback('Chính xác! '+(g.result?.why||a.floor.keyIdea))
+  if(a.j===a.floor.puzzles.length-1&&!a.floor.boss)award(a)
+  return
+ }
+ feedback('Đúng hướng! Xem Đen chống đỡ.')
+ later(()=>{
+  play(g,rest[0]);a.busy=false;step.line=rest.slice(1)
+  render(g.moves.at(-1))
+  feedback('Đen đi '+g.moves.at(-1).text+'. Còn '+Math.ceil(step.line.length/2)+' nước Đỏ.')
+ },900)
+}
+function award(a){
+ const i=a.floor.n-1
+ a.rating=stars(a.helps)
+ progress.stars[i]=Math.max(progress.stars[i]||0,a.rating)
+ persist()
+}
+function proceed(){
+ const a=session
+ if(!a?.done||!a.floor)return
+ if(!a.rating)return towerStep(a,a.j+1)
+ const n=a.floor.n
+ dialog('Đã thu thập · '+a.floor.name,`<h2 class="stars">${starText(a.rating)}</h2>
+  <p>${collected()} · ${a.helps} lần cần trợ giúp hoặc thử sai.</p>`,
+ button('tower','Leo tháp')+button('book','Sổ bí kíp')+(n<floors.length?button('floor-'+n,'Tầng sau','primary'):''))
 }
 const tool=(id,text,disabled=false)=>button(id,icon(id,20)+text,'',disabled?'disabled':'')
 function playerPanel(side,name){
@@ -1496,28 +2210,30 @@ function playerPanel(side,name){
 }
 function start(config){
  const {kind,i,step,floor,online}=config
- const teaching=kind==='lesson',local=kind==='local',trial=kind==='trial'
- const title=teaching?lessons[i].title:floor?'Tầng '+floor.n+' · '+floor.name:trial?'Trận thử':local?'Chơi cùng máy':online?'Phòng '+online.id:'Đấu với máy'
- const go=teaching||trial?learn:floor?tower:home
+ const teaching=kind==='lesson'||!!(floor&&step),local=kind==='local',trial=kind==='trial'
+ const title=teaching&&!floor?lessons[i].title:floor?'Tầng '+floor.n+' · '+floor.name:trial?'Trận thử':local?'Chơi cùng máy':online?'Phòng '+online.id:'Đấu với máy'
+ const go=floor?config.review?book:tower:teaching||trial?learn:home
  const bottom=config.side||1
- const opponent=local?'Kỳ thủ 2':online?'Đối thủ':floor?floor.name:'Máy · '+levels[config.level]
+ const opponent=local?'Kỳ thủ 2':online?'Đối thủ':floor?'Boss · '+levels[config.level]:'Máy · '+levels[config.level]
  screen(title,`<div id="status" role="status"></div>
  ${teaching||trial?`<div class="guide"><span class="sage" aria-hidden="true"></span><div><strong>Kỳ Lão</strong><p id="speech">${step?.text||'Một ván thật với máy Tập sự. Ta sẽ gợi ý cho bạn mỗi lượt. Hãy thử chơi trọn ván!'}</p></div></div>`:''}
  ${teaching?'':playerPanel(-bottom,opponent)}
  <div class="table"><div id="board"></div><div id="files" aria-label="Số cột"></div></div>
  ${teaching?'':playerPanel(bottom,local?'Kỳ thủ 1':'Bạn')}
  <div class="record"><div id="last" tabindex="0" aria-label="Lịch sử nước đi"></div>
- <div id="feedback" aria-live="polite"></div></div><div id="tools"></div><div id="extra"></div>`,go,'play '+(teaching?'lesson':trial?'trial':'match'))
+ <div id="feedback" aria-live="polite"></div></div><div id="tools"></div><div id="extra"></div>`+(online?chatPanel:''),go,'play '+(teaching?'lesson':trial?'trial':'match'))
  const g=online?.g||game(step?.b||floor?.b,step?.s)
  const a=session={side:1,helps:0,undos:0,...config,teaching,trial,local,g,
   selected:null,done:false,busy:false,limit:config.level===4?1:config.level===3?2:Infinity}
  a.board=new Board($('board'),opt,tap,a.side===-1,config.rotate)
+ if(online)a.chat.mount($('seat'+(-bottom)))
  if(!teaching&&!online){
   a.elapsed={1:0,'-1':0}
   a.watch=window.setInterval?.(()=>updateClocks(a),500)
  }
  render()
- if(step?.demo)demonstrate()
+ if(floor&&step?.demo)towerDemo()
+ else if(step?.demo)demonstrate()
  else if(!teaching&&!online)nextTurn()
 }
 function later(fn,ms){
@@ -1536,7 +2252,7 @@ function demonstrate(){
 }
 function paint(move){
  const {board,g,selected,step,hint,done}=session
- const focus=done?[]:step?.focus||(step?.f!=null?[step.f,step.t]:[])
+ const focus=done?[]:session.focus||step?.focus||(step?.f!=null?[step.f,step.t]:[])
  board.show({...g,selected,focus,hint,last:g.moves.at(-1)},move)
 }
 function clock(ms){
@@ -1561,7 +2277,8 @@ function status(){
  const {g,teaching,online,floor,i,j}=session
  const checked=check(g.b,g.s),turn=color(g.s)
  const count=g.moves.length
- const detail=teaching?'Bước '+(j+1)+'/'+lessons[i].steps.length:online?.offline?'Đối thủ mất mạng · 60 giây':floor?.limit?'Còn '+(floor.limit-Math.ceil(count/2))+' nước':floor?.goal
+ const detail=floor?(teaching?(j<0?'Minh họa · '+Math.min(count+1,session.step.line.length)+'/'+session.step.line.length:'Thế '+(j+1)+'/'+floor.puzzles.length):'Boss · Thắng máy để qua tầng'):
+  teaching?'Bước '+(j+1)+'/'+lessons[i].steps.length:online?.offline?'Đối thủ mất mạng · 60 giây':''
  $('status').textContent=[g.result?.why||((teaching?'Lượt '+turn:'')+(checked?' Chiếu!':'')),detail].filter(Boolean).join(' · ')
  if(!teaching)updateClocks(session)
  if(session.historyCount===count&&session.historyResult===g.result?.why)return
@@ -1584,11 +2301,15 @@ function status(){
 function render(move){
  const a=session,{g,step,teaching,j,done,online}=a
  paint(move);status()
+ if(a.floor&&step)return towerTools(a)
  if(teaching){
   $('tools').innerHTML=`<div class="actions">${button('prev','Trước','',j?'':'disabled')}${button('hint','Gợi ý')}${step.demo||step.puzzle?button('repeat','Làm lại'):''}${button('next',j===lessons[a.i].steps.length-1?'Hoàn tất':'Tiếp','primary',!done&&(step.f!=null||step.puzzle)?'disabled':'')}</div>`
  }else{
-  $('tools').innerHTML=`<div class="tools">${online?tool('draw','Cầu hòa',!!g.result||!!online.offer)+tool('emoji','Cảm xúc'):tool('undo','Hối cờ'+(a.limit<Infinity?' '+(a.limit-a.undos):''),!!step||!!g.result||!g.moves.length||a.undos>=a.limit||a.side===-1&&g.moves.length===1)+tool('hint','Gợi ý',!!g.result)}${tool('history','Biên bản')}${tool('resign','Xin thua',!!g.result)}${online?'':tool('new','Ván mới')}</div>`
-  if(online)onlineOptions()
+  const controls=online?tool('draw','Cầu hòa',!!g.result||!!online.offer)+tool('emoji','Cảm xúc')+
+   button('chat',icon('chat',20)+'Chat<span id="unread"></span>','','aria-haspopup="dialog" aria-controls="chat"'):
+   tool('undo','Hối cờ'+(a.limit<Infinity?' '+(a.limit-a.undos):''),!!step||!!g.result||!g.moves.length||a.undos>=a.limit||a.side===-1&&g.moves.length===1)+tool('hint','Gợi ý',!!g.result)
+  $('tools').innerHTML=`<div class="tools">${controls}${tool('history','Biên bản')}${tool('resign','Xin thua',!!g.result)}${online?'':tool('new','Ván mới')}</div>`
+  if(online){onlineOptions();a.chat.badge()}
   if(g.result)$('extra').innerHTML=`<div class="actions">${button('result','Xem kết quả','primary')}</div>`
  }
 }
@@ -1606,9 +2327,12 @@ function tap(t){
  }
  const f=a.selected
  if(f==null)return feedback('Chọn một quân '+color(g.s)+' trước, rồi chạm điểm đến.')
- if(!legal(g.b,g.s,f).some(m=>m.t===t))return feedback(explain(g.b,f,t))
+ if(!legal(g.b,g.s,f).some(m=>m.t===t)){
+  if(a.floor&&step?.puzzle)a.helps++
+  return feedback(explain(g.b,f,t))
+ }
  const m={f,t}
- if(step?.puzzle)return tryPuzzle(m)
+ if(step?.puzzle)return a.floor?solveTower(m):tryPuzzle(m)
  if(teaching&&step.f!=null&&(f!==step.f||t!==step.t)){
   return feedback('Nước này hợp lệ nhưng chưa đạt mục tiêu. Hãy thử '+notation(g.b,step)+' để đến đúng điểm sáng.')
  }
@@ -1633,34 +2357,31 @@ function tryPuzzle(m){
  },850)
 }
 function applyMove(m){
- const a=session,{g,teaching,floor}=a
+ const a=session,{g,teaching}=a
  if(!play(g,m))return
  a.worker?.terminate();a.worker=null
  a.selected=a.hint=null
- if(floor?.limit&&!g.result&&g.moves.length>=floor.limit*2-1)g.result={win:-1,why:'Vượt giới hạn nước đi'}
  if(teaching)a.done=true
  feedback(teaching?'Chính xác! '+g.moves.at(-1).text+'. '+(g.result?.why||'Bạn đã hoàn thành bước này.'):'')
  render(g.moves.at(-1))
  if(!teaching)nextTurn()
 }
 function resultDialog(){
+ session.chat?.close()
  const {g,online,local,side,floor,trial,rating}=session
  const r=g.result
  const outcome=!r.win?'draw':local||r.win===side?'win':'loss'
  const title=`<span class="outcome ${outcome}">${!r.win?'VÁN HÒA':outcome==='win'?'CHIẾN THẮNG':'THẤT BẠI'}</span>${local&&r.win?'<small>Phe '+color(r.win)+' thắng</small>':''}`
  const replay=online?(online.again.includes(side)?button('close','Đã mời tái đấu'):button('again','Tái đấu','primary')):button('restart','Chơi lại','primary')
- const next=rating&&floor.n<30?button('floor-'+floor.n,'Tầng sau','primary'):''
- dialog(title,`<p>${r.why} · ${g.moves.length} lượt đi</p>${rating?`<h2 class="stars">${'★'.repeat(rating)+'☆'.repeat(3-rating)}</h2><p>${floor.n===30?'Bạn đã chinh phục đỉnh tháp!':'Đã mở tầng '+(floor.n+1)}</p>`:''}${trial&&r.why!=='Xin thua'?'<p>Đã hoàn thành khóa học. Hãy thử sức ở tháp Thiên Vân!</p>':''}
+ const next=rating&&floor.n<floors.length?button('floor-'+floor.n,'Tầng sau','primary'):''
+ dialog(title,`<p>${r.why} · ${g.moves.length} lượt đi</p>${rating?`<h2 class="stars">${'★'.repeat(rating)+'☆'.repeat(3-rating)}</h2><p>${floor.n===floors.length?'Bạn đã chinh phục đỉnh tháp!':'Đã mở tầng '+(floor.n+1)}</p>`:''}${trial&&r.why!=='Xin thua'?'<p>Đã hoàn thành khóa học. Hãy thử sức ở tháp Thiên Vân!</p>':''}
  ${online?.again.includes(-side)?'<p>Đối thủ mời bạn tái đấu.</p>':''}`,
  button('back','Quay lại')+button('close','Xem bàn')+replay+next)
 }
 function finish(){
  const a=session,{trial,g,floor}=a
  a.worker?.terminate();a.busy=false;a.hint=null
- if(floor&&g.result.win===1){
-  a.rating=stars(a.helps,Math.ceil(g.moves.length/2),floor.puzzle)
-  progress.stars[floor.n-1]=Math.max(progress.stars[floor.n-1]||0,a.rating);persist()
- }
+ if(floor&&g.result.win===1)award(a)
  if(trial&&g.result.why!=='Xin thua'){progress.done=lessons.length;progress.step=0;persist()}
  later(()=>{if(g.result)resultDialog()},g.result.why==='Chiếu bí'?1820:510)
 }
@@ -1708,6 +2429,19 @@ function nextTurn(){
 }
 function hint(){
  const a=session,{g,step,teaching}=a
+ if(a.floor&&step){
+  if(a.busy||a.done||step.demo||a.hint)return
+  const m=step.line[0]
+  a.helps++
+  if(!a.focus){
+   a.focus=[m.f]
+   feedback('Hãy dùng '+names[g.b[m.f]]+' được khoanh sáng. '+step.idea)
+  }else{
+   a.focus=null;a.hint=m
+   feedback('Đi '+notation(g.b,m)+'.')
+  }
+  render();return
+ }
  if(step){
   if(a.done||step.demo)return feedback('Có thể xem lại ví dụ hoặc chuyển sang bước tiếp theo.')
   if(step.puzzle||step.f!=null){
@@ -1717,7 +2451,18 @@ function hint(){
  }
  if(a.busy||g.result||teaching)return
  if(a.hint)return feedback('Gợi ý · '+notation(g.b,a.hint))
- if(!a.worker){a.helps++;think(true)}
+ if(a.worker)return
+ a.helps++
+ if(a.floor){
+  const cue=bossHint(g.b,a.floor)
+  if(cue){
+   a.hint=cue.move;paint()
+   const t=cue.technique
+   feedback((t?t.name+' · '+t.keyIdea:'Chiếu bí')+'. '+notation(g.b,a.hint)+'.')
+   return
+  }
+ }
+ think(true)
 }
 function takeBack(){
  const a=session,{g,side,local}=a
@@ -1731,7 +2476,10 @@ function takeBack(){
 }
 function restart(){
  const {kind,level,side,rotate,floor,i,j}=session
- if(floor)return climb(floor.n-1)
+ if(floor){
+  if(session.step)return towerStep(session,j)
+  return towerStep({...session,helps:session.helps+1},j)
+ }
  if(kind==='lesson')return openLesson(i,j)
  start({kind,level,side,rotate,i})
 }
@@ -1750,13 +2498,14 @@ function network(mode,id){
  if(location.protocol==='file:')return dialog('Cần máy chủ','<p>Đấu trực tuyến cần máy chủ Cờ Tướng. Hãy mở đường dẫn từ máy chủ đang chạy npm start. Bạn vẫn có thể luyện tập, leo tháp và đấu cùng máy.</p>')
  screen(mode==='queue'?'Tìm trận ngẫu nhiên':'Mời bạn bè',`<div class="panel stack">${art(mode==='queue'?5:4)}<h2 id="net">Đang kết nối…</h2><div id="room"></div>${button('home','Quay lại')}</div>`)
  if(mode==='queue')$('net').textContent='Đang tìm đối thủ…'
- let disconnected=false
+ let disconnected=false,chat
  const msg=text=>{
   disconnected=true
   if($('net'))$('net').textContent=text
   else if(session?.online)feedback(text)
  }
- connection=connect(mode,id,{error:msg,status:msg,emoji:e=>notice('Đối thủ  '+e),state:o=>{
+ connection=connect(mode,id,{error:msg,status:msg,emoji:e=>notice('Đối thủ  '+e),
+  chat:m=>chat?.receive(m),chatHistory:list=>chat?.restore(list),chatError:text=>chat?.error(text),state:o=>{
   if(disconnected){
    if($('net'))$('net').textContent='Đang chờ bạn vào phòng'
    else if(session?.online)feedback('')
@@ -1771,7 +2520,8 @@ function network(mode,id){
   }
   const a=session
   if(!a||a.side!==o.side||a.g.moves.length>o.g.moves.length){
-   start({kind:'online',online:o,side:o.side})
+   chat??=createChat(connection,o.id)
+   start({kind:'online',online:o,side:o.side,chat})
    if(o.g.result)finish()
    return
   }
@@ -1806,7 +2556,7 @@ function changeSound(){
  if(opt.sound)sound('tap')
 }
 const actions={
- home,learn,tower,back:leave,leave:()=>{if(session?.online)connection.send('resign');back()},
+ home,learn,tower,book,proceed,pauseDemo,back:leave,leave:()=>{if(session?.online)connection.send('resign');back()},
  settings,sound:changeSound,close:()=>modal.close(),
  save:()=>{
   Object.assign(opt,{sound:$('soundOn').checked,volume:+$('volume').value,vibrate:$('vibrate').checked,
@@ -1831,6 +2581,7 @@ const actions={
   render();finish()
  },
  result:resultDialog,
+ chat:()=>session.chat.open(),
  emoji:()=>dialog('Gửi cảm xúc','<div class="actions">'+['👍','👏','😅','🤝','🔥','😮'].map((e,i)=>button('send-'+i,e)).join('')+'</div>'),
  draw:()=>connection.send('draw'),accept:()=>connection.send('accept'),decline:()=>connection.send('decline'),
  again:()=>{modal.close();connection.send('again')}
@@ -1847,13 +2598,17 @@ document.addEventListener('click',e=>{
  const [id,index]=btn.dataset.action.split('-'),i=Number(index)
  if(id==='lesson')openLesson(i,i===progress.done?progress.step:0)
  else if(id==='floor')floorInfo(i)
- else if(id==='climb')climb(i)
+ else if(id==='card')floorInfo(i,true)
+ else if(id==='climb'||id==='review')climb(i,id==='review')
  else if(id==='send'){connection.send('emoji',{value:btn.textContent});modal.close()}
  else actions[id]?.()
 })
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!modal.open)leave()})
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!modal.open&&!$('chat')?.open)leave()})
 const roomId=new URLSearchParams(location.search).get('room')
+const resetTower=migrate(progress)
+if(resetTower)persist()
 home()
+if(resetTower)notice('Tháp mới có 40 bí kíp. Đã lưu riêng sao cũ và bắt đầu từ tầng 1.')
 if(roomId)network('join',roomId)
 
 return {}
