@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101822">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Cờ Tướng">
+<title>Cờ Tướng · Kỳ Đạo Giang Hồ</title>
+<link rel="icon" href="./art/seal.svg">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="stylesheet" href="./css/main.css">
+</head>
+<body>
+<div id="land" aria-hidden="true"><i></i><i></i></div>
+<header id="top"></header>
+<main id="app"></main>
+<dialog id="modal"></dialog>
+<div id="notice" role="status"></div>
+<script>
+const source=document.createElement('script')
+if(location.protocol==='file:')source.src='./offline.js'
+else {source.type='module';source.src='./js/app.js'}
+document.body.append(source)
+</script>
+</body>
+</html>

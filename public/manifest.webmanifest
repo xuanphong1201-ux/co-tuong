@@ -1,0 +1,6 @@
+{
+ "name":"Cờ Tướng · Kỳ Đạo Giang Hồ","short_name":"Cờ Tướng","lang":"vi",
+ "start_url":"./","display":"standalone","orientation":"portrait-primary",
+ "theme_color":"#101822","background_color":"#101822",
+ "icons":[{"src":"art/seal.svg","sizes":"any","type":"image/svg+xml","purpose":"any maskable"}]
+}
