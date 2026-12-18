@@ -19,6 +19,8 @@ Mở trực tiếp [public/index.html](public/index.html) trong trình duyệt h
 
 Qua HTTP, trình duyệt dùng ES modules trong `public/js` ngay sau khi tải trang, không cần biên dịch. Khi mở bằng `file://`, trang dùng bản tương đương đã lưu sẵn trong `public/offline.js` và tạo Web Worker từ Blob. Sau khi sửa mã JavaScript, chạy `node offline.js` để cập nhật riêng bản này.
 
+chế độ quản trị: xem hướng dẫn riêng
+
 ## Chơi trên điện thoại qua Wi-Fi
 
 1. Kết nối máy tính và điện thoại với cùng một mạng Wi-Fi riêng. Chạy máy chủ trên máy tính.
@@ -36,6 +38,7 @@ Sau khi triển khai qua HTTPS, dùng mục **Thêm vào màn hình chính** tro
 - **Đấu với máy** có năm mức. Tập sự và Dễ đôi lúc đi ngẫu nhiên. Khó cho hối hai lần và Cao thủ cho hối một lần. Một lần hối đưa bạn về trước nước vừa đi của mình. Gợi ý chỉ dùng khi tới lượt. Máy tìm kiếm trong Web Worker với giới hạn thời gian, độ sâu tăng dần và bảng lưu các thế đã xét.
 - **Leo tháp** có 40 tầng thuộc 5 chương. Xem bí kíp và minh họa rồi giải hai thế cờ. Cứ mỗi 5 tầng, thắng thêm một trận Boss từ thế trung cuộc để qua tầng. Mỗi lần thử sai, xin gợi ý hoặc hối cờ trừ một sao, tối thiểu còn một sao khi hoàn thành. Trò chơi giữ kết quả cao nhất. Mở **Sổ bí kíp** để ôn lại các tầng đã qua. Sao của tháp 30 tầng được lưu riêng trong `ky.progress.legacyStars`.
 - **Chơi cùng máy** cho phép xoay chữ trên quân Đen để người ngồi đối diện dễ đọc. **Cài đặt** cho đổi giao diện gỗ hoặc ngọc, nhãn quân, âm thanh và hiệu ứng. Khi thiết bị ưu tiên giảm chuyển động, hiệu ứng mặc định ở mức tối giản.
+- **Cài đặt → Hiển thị tên** cho bật hoặc tắt tên tiếng Việt trên quân và ký hiệu nước đi. Chọn tiếng Việt, chữ Hán hoặc ký hiệu quốc tế rồi nhấn **Lưu**. Di chuột hoặc nhấn giữ một quân để xem cách đi.
 - Cài đặt, tiến độ bài học, sao và mã vào lại phòng lưu trong `localStorage` theo địa chỉ trang và hồ sơ trình duyệt. Xóa dữ liệu trang sẽ xóa các mục này.
 
 ## Quy ước luật và phòng trực tuyến

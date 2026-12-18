@@ -7,5 +7,7 @@ services:
     startCommand: npm start
     healthCheckPath: /
     envVars:
+      - key: ADMIN_KEY
+        sync: false
       - key: NODE_VERSION
         value: "22"

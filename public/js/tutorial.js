@@ -77,7 +77,7 @@ export const basics=[
  read('Ước lượng để cân nhắc đổi quân. Xe khoảng 9 điểm, Pháo và Mã khoảng 4 đến 4,5, Sĩ và Tượng khoảng 2, Tốt 1 và mạnh hơn khi qua sông. Tướng là vô giá.'),
  read('Trước khi đi, tự hỏi đối phương đang dọa gì, quân mình có ai bảo vệ và sau khi đi có bỏ hở Tướng không. Đầu ván hãy mở đường cho Xe, đưa Mã ra, hạn chế đi Tướng sớm.'),
  read('Đọc biên bản từ bên đang đi. Đếm cột từ phải sang trái, từ 1 đến 9. Bình là đi ngang đến cột ghi sau. Tiến hoặc thoái ghi số bước nếu đi thẳng, cột đích nếu đi chéo hay đi Mã.',first,[70,67]),
- demo('Pháo 2 bình 5 là Pháo đầu. Đưa Pháo vào cột giữa để gây sức ép lên Tốt trung tâm.',first,70,67),
+ demo('Khai cuộc Pháo đầu. Đưa Pháo vào cột giữa để gây sức ép lên Tốt trung tâm.',first,70,67),
  task('Tự khai cuộc bằng Pháo đầu. Chọn Pháo bên phải của Đỏ rồi đưa vào giữa.',first,70,67),
  task('Đổi sang Đen. Đưa Mã bên trái màn hình vào trong để giữ Tốt giữa. Đây là nửa đầu của Bình phong Mã.',center,1,20,false,-1),
  task('Sau khi Đỏ cũng ra Mã, hãy đưa Mã Đen còn lại vào vị trí đối xứng. Hai Mã cùng giữ trung lộ.',after(horse,{f:82,t:65}),7,24,false,-1),
@@ -110,8 +110,8 @@ export function puzzleReply(b,m,two){
  return [replies[0],solve(after(next,replies[0]),1)]
 }
 export const lessons=[...basics,...puzzles.map(p=>lesson('Sát cục · '+p.title,{...p,puzzle:true,text:'Chiếu bí trong '+(p.line.length===1?'một nước.':'hai nước chiếu liên tiếp.')+' Bạn cầm Đỏ. Hãy tìm cách khóa mọi đường thoát.'})),lesson('Trận thử cùng Kỳ Lão',{trial:true})]
-export function advice(step){
- if(step.puzzle)return step.hint+' '+notation(step.b,step.line[0])+'.'
- if(step.f!=null)return 'Chọn quân có vòng vàng, rồi đi theo mũi tên. '+notation(step.b,step)+'.'
+export function advice(step,lang){
+ if(step.puzzle)return step.hint+' '+notation(step.b,step.line[0],lang)+'.'
+ if(step.f!=null)return 'Chọn quân có vòng vàng, rồi đi theo mũi tên. '+notation(step.b,step,lang)+'.'
  return step.focus?.length?'Hãy quan sát các điểm màu vàng trên bàn cờ.':'Đỏ đi trước. Chọn một quân của bên đến lượt để nhìn các nước đi.'
 }

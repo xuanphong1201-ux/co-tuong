@@ -18,27 +18,42 @@ function evaluate(b,s){
 const same=(a,b)=>a&&a.f===b.f&&a.t===b.t
 export function search(g,level=2,scale=1){
  const start=performance.now(),end=start+[90,210,620,1450,2700][level]*scale
- const max=[1,2,4,7,10][level],tt=new Map(),killers=[],path=new Map()
+ const max=[1,2,4,7,10][level]
  const roots=legal(g.b,g.s)
  if(!roots.length)return null
  const blunder=[.68,.22,0,0,0][level]
  if(Math.random()<blunder*(2-scale))return roots[Math.floor(Math.random()*roots.length)]
- let best=roots[0],nodes=0
+ const tree=searchTree(g,level,end)
+ for(let d=1;d<=max;d++){
+  try{if(tree.neg(g.b,g.s,d,-Infinity,Infinity,0,g.quiet)>49000)break}
+  catch(e){if(e!==tree.timeout)throw e;break}
+ }
+ const best=tree.best||roots[0]
+ return {f:best.f,t:best.t}
+}
+// Share the search with callers that need principal variations below the root.
+export function searchTree(g,level,end,belowRoot=false){
+ const tt=new Map(),killers=[],path=new Map()
+ let nodes=0
  const timeout=Symbol()
- for(const k of g.keys.slice(-g.quiet-1,-1))path.set(k,(path.get(k)||0)+1)
- function neg(b,s,depth,alpha,beta,ply,quiet){
+ const tree={neg,timeout}
+ for(const k of g.keys.slice(-g.quiet-1,belowRoot?undefined:-1))path.set(k,(path.get(k)||0)+1)
+ function neg(b,s,depth,alpha,beta,ply,quiet,pv){
   if((++nodes&127)===0&&performance.now()>=end)throw timeout
   const id=key(b,s),count=path.get(id)||0,cacheKey=id+'/'+quiet
   const entry=tt.get(cacheKey),original=alpha
   if(count>=2||quiet>=120)return legal(b,s).length?0:-50000+ply
   if(!count&&depth>0&&entry&&entry.depth>=depth){
-   if(entry.type===0||entry.type===1&&entry.score>=beta||entry.type===-1&&entry.score<=alpha)return entry.score
+   if(entry.type===0||entry.type===1&&entry.score>=beta||entry.type===-1&&entry.score<=alpha){
+    if(pv)pv.push(...entry.line)
+    return entry.score
+   }
   }
   const q=depth<=0,forced=check(b,s)
   let score=-Infinity,move
   if(q&&!forced){
    score=evaluate(b,s)
-   if(score>=beta)return beta
+   if(score>=beta)return pv&&!legal(b,s).length?-50000+ply:beta
    alpha=Math.max(alpha,score)
   }
   const moves=legal(b,s,-1,q&&!forced)
@@ -48,19 +63,19 @@ export function search(g,level=2,scale=1){
   moves.sort((a,b)=>b.rank-a.rank)
   path.set(id,count+1)
   for(const m of moves){
-   const value=-neg(after(b,m),-s,depth-1,-beta,-alpha,ply+1,b[m.t]?0:quiet+1)
-   if(value>score){score=value;move=m}
+   const child=pv?[]:undefined
+   const value=-neg(after(b,m),-s,depth-1,-beta,-alpha,ply+1,b[m.t]?0:quiet+1,child)
+   if(value>score){
+    score=value;move=m
+    if(pv)pv.splice(0,pv.length,{f:m.f,t:m.t},...child)
+   }
    if(score>alpha)alpha=score
    if(alpha>=beta){if(!b[m.t])killers[ply]=m;break}
   }
   if(count)path.set(id,count);else path.delete(id)
-  if(!q&&!count&&tt.size<60000)tt.set(cacheKey,{depth,score,move,type:score<=original?-1:score>=beta?1:0})
-  if(!ply&&move)best=move
+  if(!q&&!count&&tt.size<60000)tt.set(cacheKey,{depth,score,move,line:pv?.slice(),type:score<=original?-1:score>=beta?1:0})
+  if(!ply&&move)tree.best=move
   return score
  }
- for(let d=1;d<=max;d++){
-  try{if(neg(g.b,g.s,d,-Infinity,Infinity,0,g.quiet)>49000)break}
-  catch(e){if(e!==timeout)throw e;break}
- }
- return {f:best.f,t:best.t}
+ return tree
 }

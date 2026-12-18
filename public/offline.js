@@ -1,6 +1,6 @@
 // Tạo bằng node offline.js
 (()=>{
-window.offlineWorker="const modules={};\nmodules[\"rules.js\"]=(()=>{\n// 0..89 từ góc trên trái. Đỏ dương, Đen âm. K A E R C H P.\nconst names=['','Tướng','Sĩ','Tượng','Xe','Pháo','Mã','Tốt']\nconst glyph=p=>(p>0?' 帥仕相俥炮傌兵':' 將士象車砲馬卒')[Math.abs(p)]\nconst color=s=>s===1?'Đỏ':'Đen'\nconst x=i=>i%9\nconst y=i=>Math.floor(i/9)\nconst crossed=(i,s)=>s===1?i<45:i>=45\nfunction initial(){\n const row=[4,6,3,2,1,2,3,6,4,0,0,0,0,0,0,0,0,0,0,5,0,0,0,0,0,5,0,7,0,7,0,7,0,7,0,7,...Array(9).fill(0)]\n return row.map(p=>-p||0).concat(row.reverse())\n}\nfunction position(map){\n const b=Array(90).fill(0)\n for(const [i,p] of Object.entries(map)) b[i]=p\n return b\n}\nconst orth=[[1,0],[-1,0],[0,1],[0,-1]], diag=[[1,1],[1,-1],[-1,1],[-1,-1]]\nconst jumps=diag.flatMap(([a,b])=>[[a*2,b],[a,b*2]])\nconst inside=(a,b)=>a>=0&&a<9&&b>=0&&b<10\nconst palace=(a,b,s)=>a>=3&&a<=5&&(s===1?b>=7:b<=2)\n// Tìm đòn chiếu từ vị trí Tướng. Sĩ và Tượng đối phương không thể sang cung này.\nfunction check(b,s){\n const k=b.indexOf(s)\n if(k<0)return true\n const u=x(k),v=y(k)\n for(const [dx,dy] of orth){\n  let screen=false\n  for(let a=u+dx,r=v+dy;inside(a,r);a+=dx,r+=dy){\n   const p=-s*b[r*9+a]\n   if(!p)continue\n   if(screen){if(p===5)return true;break}\n   if(p===4||p===1&&!dx||p===7&&a===u+dx&&r===v+dy&&dy!==s)return true\n   screen=true\n  }\n }\n for(const [a,r] of jumps){\n  if(inside(u+a,v+r)&&b[k+a+9*r]===-6*s&&!b[k+Math.sign(a)+9*Math.sign(r)])return true\n }\n return false\n}\nfunction legal(b,s,only=-1,captures=false){\n const moves=[]\n for(let f=only<0?0:only;f<(only<0?90:only+1);f++){\n  const p=b[f]*s\n  if(!(p>0))continue\n  const u=x(f),v=y(f)\n  function add(a,r){\n   if(!inside(a,r))return\n   const t=r*9+a,q=b[t]\n   if(q*s>0||q===-s||captures&&!q)return\n   b[t]=s*p;b[f]=0\n   if(!check(b,s))moves.push({f,t})\n   b[f]=s*p;b[t]=q\n  }\n  if(p===4||p===5){\n   for(const [dx,dy] of orth){\n    let screen=false\n    for(let a=u+dx,r=v+dy;inside(a,r);a+=dx,r+=dy){\n     if(!b[r*9+a]){if(!screen&&!captures)add(a,r);continue}\n     if(p===4||screen){add(a,r);break}\n     screen=true\n    }\n   }\n  }else if(p===6){\n   for(const [dx,dy] of jumps)if(!b[f+(Math.abs(dx)===2?dx/2:9*dy/2)])add(u+dx,v+dy)\n  }else if(p===3){\n   for(const [dx,dy] of diag){\n    const t=f+2*(dx+9*dy)\n    if(!crossed(t,s)&&!b[f+dx+9*dy])add(u+dx*2,v+dy*2)\n   }\n  }else if(p===7){\n   add(u,v-s)\n   if(crossed(f,s)){add(u+1,v);add(u-1,v)}\n  }else{\n   for(const [dx,dy] of p===1?orth:diag)if(palace(u+dx,v+dy,s))add(u+dx,v+dy)\n  }\n }\n return moves\n}\nfunction after(b,{f,t}){\n const next=b.slice();next[t]=next[f];next[f]=0;return next\n}\nfunction notation(b,{f,t}){\n const s=Math.sign(b[f]),p=Math.abs(b[f]),file=i=>s===1?9-x(i):x(i)+1\n const line=b.map((q,i)=>q===b[f]&&x(i)===x(f)?i:-1).filter(i=>i>=0)\n if(s===-1)line.reverse()\n const rank=line.indexOf(f)\n const which=line.length===1?file(f):rank===0?'trước':rank===line.length-1?'sau':'giữa '+rank\n const dir=(y(f)-y(t))*s\n return names[p]+' '+which+' '+(!dir?'bình':dir>0?'tiến':'thoái')+' '+(!dir||[2,3,6].includes(p)?file(t):Math.abs(dir))\n}\nconst key=(b,s)=>s+':'+b.join(',')\nfunction game(b=initial(),s=1){\n return {b,s,quiet:0,keys:[key(b,s)],moves:[],result:null}\n}\nfunction result(g){\n const {b,s,keys,quiet}=g\n if(!legal(b,s).length)return {win:-s,why:check(b,s)?'Chiếu bí':'Hết nước đi'}\n if(quiet>=120)return {win:0,why:'60 nước không ăn quân'}\n if(keys.filter(k=>k===keys.at(-1)).length>=3)return {win:0,why:'Lặp thế ba lần'}\n return null\n}\nfunction play(g,m){\n if(g.result||!m||!Number.isInteger(m.f)||m.f<0||m.f>=90||!legal(g.b,g.s,m.f).some(a=>a.t===m.t))return false\n const {f,t}=m\n g.moves.push({f,t,p:g.b[f],taken:g.b[t],text:notation(g.b,m),quiet:g.quiet})\n g.quiet=g.b[t]?0:g.quiet+1\n g.b=after(g.b,m);g.s=-g.s;g.keys.push(key(g.b,g.s));g.result=result(g)\n return true\n}\nfunction undo(g){\n const m=g.moves.pop()\n if(!m)return\n g.b=g.b.slice();g.b[m.f]=m.p;g.b[m.t]=m.taken\n g.s=-g.s;g.quiet=m.quiet;g.keys.pop();g.result=null\n}\nfunction explain(b,f,t){\n const p=Math.abs(b[f]),a=Math.abs(x(f)-x(t)),r=Math.abs(y(f)-y(t)),s=Math.sign(b[f])\n if(b[t]*s>0)return 'Quân cùng phe đang đứng đó. Hãy chọn một điểm trống hoặc quân địch.'\n if(p<=2&&!palace(x(t),y(t),s))return 'Tướng và Sĩ phải ở trong cung có hai đường chéo.'\n if(p===1&&a+r!==1)return 'Tướng chỉ đi một bước ngang hoặc dọc.'\n if(p===2&&(a!==1||r!==1))return 'Sĩ chỉ đi chéo một bước.'\n if(p===3){\n  if(crossed(t,s))return 'Tượng phải ở bên sông của mình.'\n  if(a!==2||r!==2)return 'Tượng đi chéo đúng hai điểm.'\n  if(b[(f+t)/2])return 'Mắt Tượng bị chặn. Hãy dời quân ở giữa đường chéo trước.'\n }\n if(p===6){\n  if(a*r!==2)return 'Mã đi hình chữ L, hai điểm theo một hướng và một điểm sang bên.'\n  if(b[f+(a===2?Math.sign(t%9-f%9):9*Math.sign(t-f))])return 'Mã bị cản chân. Điểm sát Mã theo hướng đi hai bước phải trống.'\n }\n if(p===7&&(a+r!==1||(y(t)-y(f))*s>0||a&&!crossed(f,s)))return 'Tốt tiến một bước, qua sông mới được đi ngang và không bao giờ lùi.'\n if(p===4||p===5){\n  if(a&&r)return 'Xe và Pháo chỉ đi theo đường thẳng ngang hoặc dọc.'\n  const d=Math.sign(t-f)*(a?1:9)\n  let n=0\n  for(let i=f+d;i!==t;i+=d)if(b[i])n++\n  if(p===5&&b[t]&&n!==1)return 'Pháo cần đúng một quân làm ngòi để ăn. Hiện có '+n+' quân ở giữa.'\n  if(n&&!(p===5&&b[t]))return 'Đường đã bị chặn. Khi đi đến điểm trống, quân này không thể nhảy qua quân khác.'\n }\n const next=after(b,{f,t}),k=next.indexOf(s),j=next.indexOf(-s)\n if(x(k)===x(j)&&!next.slice(Math.min(k,j)+9,Math.max(k,j)).some((q,i)=>i%9===0&&q))return 'Nước này làm lộ mặt Tướng. Phải có quân che giữa hai Tướng cùng cột.'\n return 'Sau nước này Tướng của bạn vẫn bị tấn công. Hãy tránh, che đường chiếu hoặc ăn quân chiếu.'\n}\n\nreturn {names,glyph,color,x,y,crossed,initial,position,check,legal,after,notation,key,game,result,play,undo,explain}\n})();\nmodules[\"engine.js\"]=(()=>{\nconst {legal,after,check,x,y,crossed,key}=modules[\"rules.js\"];\nconst levels=['Tập sự','Dễ','Trung bình','Khó','Cao thủ']\nconst values=[0,10000,200,210,920,455,420,100]\n// Bảng điểm tính từ góc nhìn Đỏ. Phản chiếu cho Đen.\nconst pst=values.map((v,p)=>Array.from({length:90},(_,i)=>{\n const center=4-Math.abs(4-x(i)),advance=9-y(i)\n return v+[0,-advance*6,center,center,center*3+advance*2,center*4,\n  center*8+Math.min(advance,9-advance)*6,(crossed(i,1)?85+center*12:0)+advance*5-(advance===9?45:0)][p]\n}))\nfunction evaluate(b,s){\n let score=0\n for(let i=0;i<90;i++){\n  const p=b[i]\n  if(p)score+=p>0?pst[p][i]:-pst[-p][89-i]\n }\n return score*s\n}\nconst same=(a,b)=>a&&a.f===b.f&&a.t===b.t\nfunction search(g,level=2,scale=1){\n const start=performance.now(),end=start+[90,210,620,1450,2700][level]*scale\n const max=[1,2,4,7,10][level],tt=new Map(),killers=[],path=new Map()\n const roots=legal(g.b,g.s)\n if(!roots.length)return null\n const blunder=[.68,.22,0,0,0][level]\n if(Math.random()<blunder*(2-scale))return roots[Math.floor(Math.random()*roots.length)]\n let best=roots[0],nodes=0\n const timeout=Symbol()\n for(const k of g.keys.slice(-g.quiet-1,-1))path.set(k,(path.get(k)||0)+1)\n function neg(b,s,depth,alpha,beta,ply,quiet){\n  if((++nodes&127)===0&&performance.now()>=end)throw timeout\n  const id=key(b,s),count=path.get(id)||0,cacheKey=id+'/'+quiet\n  const entry=tt.get(cacheKey),original=alpha\n  if(count>=2||quiet>=120)return legal(b,s).length?0:-50000+ply\n  if(!count&&depth>0&&entry&&entry.depth>=depth){\n   if(entry.type===0||entry.type===1&&entry.score>=beta||entry.type===-1&&entry.score<=alpha)return entry.score\n  }\n  const q=depth<=0,forced=check(b,s)\n  let score=-Infinity,move\n  if(q&&!forced){\n   score=evaluate(b,s)\n   if(score>=beta)return beta\n   alpha=Math.max(alpha,score)\n  }\n  const moves=legal(b,s,-1,q&&!forced)\n  if(!moves.length)return q&&!forced&&legal(b,s).length?score:-50000+ply\n  if(depth<=-(level<2?2:6))return evaluate(b,s)\n  for(const m of moves)m.rank=same(entry?.move,m)?1e6:b[m.t]?10000+values[Math.abs(b[m.t])]*12-values[Math.abs(b[m.f])]:same(killers[ply],m)?500:0\n  moves.sort((a,b)=>b.rank-a.rank)\n  path.set(id,count+1)\n  for(const m of moves){\n   const value=-neg(after(b,m),-s,depth-1,-beta,-alpha,ply+1,b[m.t]?0:quiet+1)\n   if(value>score){score=value;move=m}\n   if(score>alpha)alpha=score\n   if(alpha>=beta){if(!b[m.t])killers[ply]=m;break}\n  }\n  if(count)path.set(id,count);else path.delete(id)\n  if(!q&&!count&&tt.size<60000)tt.set(cacheKey,{depth,score,move,type:score<=original?-1:score>=beta?1:0})\n  if(!ply&&move)best=move\n  return score\n }\n for(let d=1;d<=max;d++){\n  try{if(neg(g.b,g.s,d,-Infinity,Infinity,0,g.quiet)>49000)break}\n  catch(e){if(e!==timeout)throw e;break}\n }\n return {f:best.f,t:best.t}\n}\n\nreturn {levels,values,search}\n})();\nmodules[\"ai.worker.js\"]=(()=>{\nconst {search}=modules[\"engine.js\"];\nself.onmessage=({data:{g,level,scale}})=>self.postMessage(search(g,level,scale))\n\nreturn {}\n})();\n";
+window.offlineWorker="const modules={};\nmodules[\"rules.js\"]=(()=>{\n// 0..89 từ góc trên trái. Đỏ dương, Đen âm. K A E R C H P.\nconst names=['','Tướng','Sĩ','Tượng','Xe','Pháo','Mã','Tốt']\nconst glyph=p=>(p>0?' 帥仕相俥炮傌兵':' 將士象車砲馬卒')[Math.abs(p)]\nconst color=s=>s===1?'Đỏ':'Đen'\nconst x=i=>i%9\nconst y=i=>Math.floor(i/9)\nconst crossed=(i,s)=>s===1?i<45:i>=45\nfunction initial(){\n const row=[4,6,3,2,1,2,3,6,4,0,0,0,0,0,0,0,0,0,0,5,0,0,0,0,0,5,0,7,0,7,0,7,0,7,0,7,...Array(9).fill(0)]\n return row.map(p=>-p||0).concat(row.reverse())\n}\nfunction position(map){\n const b=Array(90).fill(0)\n for(const [i,p] of Object.entries(map)) b[i]=p\n return b\n}\nconst orth=[[1,0],[-1,0],[0,1],[0,-1]], diag=[[1,1],[1,-1],[-1,1],[-1,-1]]\nconst jumps=diag.flatMap(([a,b])=>[[a*2,b],[a,b*2]])\nconst inside=(a,b)=>a>=0&&a<9&&b>=0&&b<10\nconst palace=(a,b,s)=>a>=3&&a<=5&&(s===1?b>=7:b<=2)\n// Tìm đòn chiếu từ vị trí Tướng. Sĩ và Tượng đối phương không thể sang cung này.\nfunction check(b,s){\n const k=b.indexOf(s)\n if(k<0)return true\n const u=x(k),v=y(k)\n for(const [dx,dy] of orth){\n  let screen=false\n  for(let a=u+dx,r=v+dy;inside(a,r);a+=dx,r+=dy){\n   const p=-s*b[r*9+a]\n   if(!p)continue\n   if(screen){if(p===5)return true;break}\n   if(p===4||p===1&&!dx||p===7&&a===u+dx&&r===v+dy&&dy!==s)return true\n   screen=true\n  }\n }\n for(const [a,r] of jumps){\n  if(inside(u+a,v+r)&&b[k+a+9*r]===-6*s&&!b[k+Math.sign(a)+9*Math.sign(r)])return true\n }\n return false\n}\nfunction legal(b,s,only=-1,captures=false){\n const moves=[]\n for(let f=only<0?0:only;f<(only<0?90:only+1);f++){\n  const p=b[f]*s\n  if(!(p>0))continue\n  const u=x(f),v=y(f)\n  function add(a,r){\n   if(!inside(a,r))return\n   const t=r*9+a,q=b[t]\n   if(q*s>0||q===-s||captures&&!q)return\n   b[t]=s*p;b[f]=0\n   if(!check(b,s))moves.push({f,t})\n   b[f]=s*p;b[t]=q\n  }\n  if(p===4||p===5){\n   for(const [dx,dy] of orth){\n    let screen=false\n    for(let a=u+dx,r=v+dy;inside(a,r);a+=dx,r+=dy){\n     if(!b[r*9+a]){if(!screen&&!captures)add(a,r);continue}\n     if(p===4||screen){add(a,r);break}\n     screen=true\n    }\n   }\n  }else if(p===6){\n   for(const [dx,dy] of jumps)if(!b[f+(Math.abs(dx)===2?dx/2:9*dy/2)])add(u+dx,v+dy)\n  }else if(p===3){\n   for(const [dx,dy] of diag){\n    const t=f+2*(dx+9*dy)\n    if(!crossed(t,s)&&!b[f+dx+9*dy])add(u+dx*2,v+dy*2)\n   }\n  }else if(p===7){\n   add(u,v-s)\n   if(crossed(f,s)){add(u+1,v);add(u-1,v)}\n  }else{\n   for(const [dx,dy] of p===1?orth:diag)if(palace(u+dx,v+dy,s))add(u+dx,v+dy)\n  }\n }\n return moves\n}\nfunction after(b,{f,t}){\n const next=b.slice();next[t]=next[f];next[f]=0;return next\n}\nfunction notation(b,{f,t},lang='vi'){\n const s=Math.sign(b[f]),p=Math.abs(b[f]),file=i=>s===1?9-x(i):x(i)+1\n const line=b.map((q,i)=>q===b[f]&&x(i)===x(f)?i:-1).filter(i=>i>=0)\n if(s===-1)line.reverse()\n const rank=line.indexOf(f)\n const which=line.length===1?file(f):rank===0?'trước':rank===line.length-1?'sau':'giữa '+rank\n const dir=(y(f)-y(t))*s\n const target=!dir||[2,3,6].includes(p)?file(t):Math.abs(dir)\n if(lang==='off')return names[p]\n const single=line.length===1,front=rank===0,rear=rank===line.length-1\n if(lang==='zh'){\n  const digits='〇一二三四五六七八九',symbol=(s>0?' 帥仕相車炮馬兵':' 將士象車砲馬卒')[p]\n  const order=front?'前':rear?'後':line.length===3?'中':digits[rank+1]\n  return (single?symbol+digits[file(f)]:order+symbol)+(!dir?'平':dir>0?'進':'退')+digits[target]\n }\n if(lang==='wxf'){\n  const symbol=' KAERCHP'[p]\n  const source=single?symbol+file(f):p===7&&line.length>2?String(rank+1)+file(f):symbol+(front?'+':'-')\n  return source+(!dir?'.':dir>0?'+':'-')+target\n }\n return names[p]+' '+which+' '+(!dir?'bình':dir>0?'tiến':'thoái')+' '+target\n}\n// Reconstruct the file order at each turn, including pieces captured later.\nfunction moveNames(g,lang){\n const b=g.b.slice(),list=[]\n for(let i=g.moves.length-1;i>=0;i--){\n  const m=g.moves[i]\n  b[m.f]=m.p;b[m.t]=m.taken\n  list[i]=notation(b,m,lang)\n }\n return list\n}\nconst key=(b,s)=>s+':'+b.join(',')\nfunction game(b=initial(),s=1){\n return {b,s,quiet:0,keys:[key(b,s)],moves:[],result:null}\n}\nfunction result(g){\n const {b,s,keys,quiet}=g\n if(!legal(b,s).length)return {win:-s,why:check(b,s)?'Chiếu bí':'Hết nước đi'}\n if(quiet>=120)return {win:0,why:'60 nước không ăn quân'}\n if(keys.filter(k=>k===keys.at(-1)).length>=3)return {win:0,why:'Lặp thế ba lần'}\n return null\n}\nfunction play(g,m){\n if(g.result||!m||!Number.isInteger(m.f)||m.f<0||m.f>=90||!legal(g.b,g.s,m.f).some(a=>a.t===m.t))return false\n const {f,t}=m\n g.moves.push({f,t,p:g.b[f],taken:g.b[t],text:notation(g.b,m),quiet:g.quiet})\n g.quiet=g.b[t]?0:g.quiet+1\n g.b=after(g.b,m);g.s=-g.s;g.keys.push(key(g.b,g.s));g.result=result(g)\n return true\n}\nfunction undo(g){\n const m=g.moves.pop()\n if(!m)return\n g.b=g.b.slice();g.b[m.f]=m.p;g.b[m.t]=m.taken\n g.s=-g.s;g.quiet=m.quiet;g.keys.pop();g.result=null\n}\nfunction explain(b,f,t){\n const p=Math.abs(b[f]),a=Math.abs(x(f)-x(t)),r=Math.abs(y(f)-y(t)),s=Math.sign(b[f])\n if(b[t]*s>0)return 'Quân cùng phe đang đứng đó. Hãy chọn một điểm trống hoặc quân địch.'\n if(p<=2&&!palace(x(t),y(t),s))return 'Tướng và Sĩ phải ở trong cung có hai đường chéo.'\n if(p===1&&a+r!==1)return 'Tướng chỉ đi một bước ngang hoặc dọc.'\n if(p===2&&(a!==1||r!==1))return 'Sĩ chỉ đi chéo một bước.'\n if(p===3){\n  if(crossed(t,s))return 'Tượng phải ở bên sông của mình.'\n  if(a!==2||r!==2)return 'Tượng đi chéo đúng hai điểm.'\n  if(b[(f+t)/2])return 'Mắt Tượng bị chặn. Hãy dời quân ở giữa đường chéo trước.'\n }\n if(p===6){\n  if(a*r!==2)return 'Mã đi hình chữ L, hai điểm theo một hướng và một điểm sang bên.'\n  if(b[f+(a===2?Math.sign(t%9-f%9):9*Math.sign(t-f))])return 'Mã bị cản chân. Điểm sát Mã theo hướng đi hai bước phải trống.'\n }\n if(p===7&&(a+r!==1||(y(t)-y(f))*s>0||a&&!crossed(f,s)))return 'Tốt tiến một bước, qua sông mới được đi ngang và không bao giờ lùi.'\n if(p===4||p===5){\n  if(a&&r)return 'Xe và Pháo chỉ đi theo đường thẳng ngang hoặc dọc.'\n  const d=Math.sign(t-f)*(a?1:9)\n  let n=0\n  for(let i=f+d;i!==t;i+=d)if(b[i])n++\n  if(p===5&&b[t]&&n!==1)return 'Pháo cần đúng một quân làm ngòi để ăn. Hiện có '+n+' quân ở giữa.'\n  if(n&&!(p===5&&b[t]))return 'Đường đã bị chặn. Khi đi đến điểm trống, quân này không thể nhảy qua quân khác.'\n }\n const next=after(b,{f,t}),k=next.indexOf(s),j=next.indexOf(-s)\n if(x(k)===x(j)&&!next.slice(Math.min(k,j)+9,Math.max(k,j)).some((q,i)=>i%9===0&&q))return 'Nước này làm lộ mặt Tướng. Phải có quân che giữa hai Tướng cùng cột.'\n return 'Sau nước này Tướng của bạn vẫn bị tấn công. Hãy tránh, che đường chiếu hoặc ăn quân chiếu.'\n}\n\nreturn {names,glyph,color,x,y,crossed,initial,position,check,legal,after,notation,moveNames,key,game,result,play,undo,explain}\n})();\nmodules[\"engine.js\"]=(()=>{\nconst {legal,after,check,x,y,crossed,key}=modules[\"rules.js\"];\nconst levels=['Tập sự','Dễ','Trung bình','Khó','Cao thủ']\nconst values=[0,10000,200,210,920,455,420,100]\n// Bảng điểm tính từ góc nhìn Đỏ. Phản chiếu cho Đen.\nconst pst=values.map((v,p)=>Array.from({length:90},(_,i)=>{\n const center=4-Math.abs(4-x(i)),advance=9-y(i)\n return v+[0,-advance*6,center,center,center*3+advance*2,center*4,\n  center*8+Math.min(advance,9-advance)*6,(crossed(i,1)?85+center*12:0)+advance*5-(advance===9?45:0)][p]\n}))\nfunction evaluate(b,s){\n let score=0\n for(let i=0;i<90;i++){\n  const p=b[i]\n  if(p)score+=p>0?pst[p][i]:-pst[-p][89-i]\n }\n return score*s\n}\nconst same=(a,b)=>a&&a.f===b.f&&a.t===b.t\nfunction search(g,level=2,scale=1){\n const start=performance.now(),end=start+[90,210,620,1450,2700][level]*scale\n const max=[1,2,4,7,10][level]\n const roots=legal(g.b,g.s)\n if(!roots.length)return null\n const blunder=[.68,.22,0,0,0][level]\n if(Math.random()<blunder*(2-scale))return roots[Math.floor(Math.random()*roots.length)]\n const tree=searchTree(g,level,end)\n for(let d=1;d<=max;d++){\n  try{if(tree.neg(g.b,g.s,d,-Infinity,Infinity,0,g.quiet)>49000)break}\n  catch(e){if(e!==tree.timeout)throw e;break}\n }\n const best=tree.best||roots[0]\n return {f:best.f,t:best.t}\n}\n// Share the search with callers that need principal variations below the root.\nfunction searchTree(g,level,end,belowRoot=false){\n const tt=new Map(),killers=[],path=new Map()\n let nodes=0\n const timeout=Symbol()\n const tree={neg,timeout}\n for(const k of g.keys.slice(-g.quiet-1,belowRoot?undefined:-1))path.set(k,(path.get(k)||0)+1)\n function neg(b,s,depth,alpha,beta,ply,quiet,pv){\n  if((++nodes&127)===0&&performance.now()>=end)throw timeout\n  const id=key(b,s),count=path.get(id)||0,cacheKey=id+'/'+quiet\n  const entry=tt.get(cacheKey),original=alpha\n  if(count>=2||quiet>=120)return legal(b,s).length?0:-50000+ply\n  if(!count&&depth>0&&entry&&entry.depth>=depth){\n   if(entry.type===0||entry.type===1&&entry.score>=beta||entry.type===-1&&entry.score<=alpha){\n    if(pv)pv.push(...entry.line)\n    return entry.score\n   }\n  }\n  const q=depth<=0,forced=check(b,s)\n  let score=-Infinity,move\n  if(q&&!forced){\n   score=evaluate(b,s)\n   if(score>=beta)return pv&&!legal(b,s).length?-50000+ply:beta\n   alpha=Math.max(alpha,score)\n  }\n  const moves=legal(b,s,-1,q&&!forced)\n  if(!moves.length)return q&&!forced&&legal(b,s).length?score:-50000+ply\n  if(depth<=-(level<2?2:6))return evaluate(b,s)\n  for(const m of moves)m.rank=same(entry?.move,m)?1e6:b[m.t]?10000+values[Math.abs(b[m.t])]*12-values[Math.abs(b[m.f])]:same(killers[ply],m)?500:0\n  moves.sort((a,b)=>b.rank-a.rank)\n  path.set(id,count+1)\n  for(const m of moves){\n   const child=pv?[]:undefined\n   const value=-neg(after(b,m),-s,depth-1,-beta,-alpha,ply+1,b[m.t]?0:quiet+1,child)\n   if(value>score){\n    score=value;move=m\n    if(pv)pv.splice(0,pv.length,{f:m.f,t:m.t},...child)\n   }\n   if(score>alpha)alpha=score\n   if(alpha>=beta){if(!b[m.t])killers[ply]=m;break}\n  }\n  if(count)path.set(id,count);else path.delete(id)\n  if(!q&&!count&&tt.size<60000)tt.set(cacheKey,{depth,score,move,line:pv?.slice(),type:score<=original?-1:score>=beta?1:0})\n  if(!ply&&move)tree.best=move\n  return score\n }\n return tree\n}\n\nreturn {levels,values,search,searchTree}\n})();\nmodules[\"ai.worker.js\"]=(()=>{\nconst {search}=modules[\"engine.js\"];\nself.onmessage=({data:{g,level,scale}})=>self.postMessage(search(g,level,scale))\n\nreturn {}\n})();\n";
 const modules={};
 modules["rules.js"]=(()=>{
 // 0..89 từ góc trên trái. Đỏ dương, Đen âm. K A E R C H P.
@@ -85,14 +85,37 @@ function legal(b,s,only=-1,captures=false){
 function after(b,{f,t}){
  const next=b.slice();next[t]=next[f];next[f]=0;return next
 }
-function notation(b,{f,t}){
+function notation(b,{f,t},lang='vi'){
  const s=Math.sign(b[f]),p=Math.abs(b[f]),file=i=>s===1?9-x(i):x(i)+1
  const line=b.map((q,i)=>q===b[f]&&x(i)===x(f)?i:-1).filter(i=>i>=0)
  if(s===-1)line.reverse()
  const rank=line.indexOf(f)
  const which=line.length===1?file(f):rank===0?'trước':rank===line.length-1?'sau':'giữa '+rank
  const dir=(y(f)-y(t))*s
- return names[p]+' '+which+' '+(!dir?'bình':dir>0?'tiến':'thoái')+' '+(!dir||[2,3,6].includes(p)?file(t):Math.abs(dir))
+ const target=!dir||[2,3,6].includes(p)?file(t):Math.abs(dir)
+ if(lang==='off')return names[p]
+ const single=line.length===1,front=rank===0,rear=rank===line.length-1
+ if(lang==='zh'){
+  const digits='〇一二三四五六七八九',symbol=(s>0?' 帥仕相車炮馬兵':' 將士象車砲馬卒')[p]
+  const order=front?'前':rear?'後':line.length===3?'中':digits[rank+1]
+  return (single?symbol+digits[file(f)]:order+symbol)+(!dir?'平':dir>0?'進':'退')+digits[target]
+ }
+ if(lang==='wxf'){
+  const symbol=' KAERCHP'[p]
+  const source=single?symbol+file(f):p===7&&line.length>2?String(rank+1)+file(f):symbol+(front?'+':'-')
+  return source+(!dir?'.':dir>0?'+':'-')+target
+ }
+ return names[p]+' '+which+' '+(!dir?'bình':dir>0?'tiến':'thoái')+' '+target
+}
+// Reconstruct the file order at each turn, including pieces captured later.
+function moveNames(g,lang){
+ const b=g.b.slice(),list=[]
+ for(let i=g.moves.length-1;i>=0;i--){
+  const m=g.moves[i]
+  b[m.f]=m.p;b[m.t]=m.taken
+  list[i]=notation(b,m,lang)
+ }
+ return list
 }
 const key=(b,s)=>s+':'+b.join(',')
 function game(b=initial(),s=1){
@@ -148,7 +171,7 @@ function explain(b,f,t){
  return 'Sau nước này Tướng của bạn vẫn bị tấn công. Hãy tránh, che đường chiếu hoặc ăn quân chiếu.'
 }
 
-return {names,glyph,color,x,y,crossed,initial,position,check,legal,after,notation,key,game,result,play,undo,explain}
+return {names,glyph,color,x,y,crossed,initial,position,check,legal,after,notation,moveNames,key,game,result,play,undo,explain}
 })();
 modules["engine.js"]=(()=>{
 const {legal,after,check,x,y,crossed,key}=modules["rules.js"];
@@ -171,27 +194,42 @@ function evaluate(b,s){
 const same=(a,b)=>a&&a.f===b.f&&a.t===b.t
 function search(g,level=2,scale=1){
  const start=performance.now(),end=start+[90,210,620,1450,2700][level]*scale
- const max=[1,2,4,7,10][level],tt=new Map(),killers=[],path=new Map()
+ const max=[1,2,4,7,10][level]
  const roots=legal(g.b,g.s)
  if(!roots.length)return null
  const blunder=[.68,.22,0,0,0][level]
  if(Math.random()<blunder*(2-scale))return roots[Math.floor(Math.random()*roots.length)]
- let best=roots[0],nodes=0
+ const tree=searchTree(g,level,end)
+ for(let d=1;d<=max;d++){
+  try{if(tree.neg(g.b,g.s,d,-Infinity,Infinity,0,g.quiet)>49000)break}
+  catch(e){if(e!==tree.timeout)throw e;break}
+ }
+ const best=tree.best||roots[0]
+ return {f:best.f,t:best.t}
+}
+// Share the search with callers that need principal variations below the root.
+function searchTree(g,level,end,belowRoot=false){
+ const tt=new Map(),killers=[],path=new Map()
+ let nodes=0
  const timeout=Symbol()
- for(const k of g.keys.slice(-g.quiet-1,-1))path.set(k,(path.get(k)||0)+1)
- function neg(b,s,depth,alpha,beta,ply,quiet){
+ const tree={neg,timeout}
+ for(const k of g.keys.slice(-g.quiet-1,belowRoot?undefined:-1))path.set(k,(path.get(k)||0)+1)
+ function neg(b,s,depth,alpha,beta,ply,quiet,pv){
   if((++nodes&127)===0&&performance.now()>=end)throw timeout
   const id=key(b,s),count=path.get(id)||0,cacheKey=id+'/'+quiet
   const entry=tt.get(cacheKey),original=alpha
   if(count>=2||quiet>=120)return legal(b,s).length?0:-50000+ply
   if(!count&&depth>0&&entry&&entry.depth>=depth){
-   if(entry.type===0||entry.type===1&&entry.score>=beta||entry.type===-1&&entry.score<=alpha)return entry.score
+   if(entry.type===0||entry.type===1&&entry.score>=beta||entry.type===-1&&entry.score<=alpha){
+    if(pv)pv.push(...entry.line)
+    return entry.score
+   }
   }
   const q=depth<=0,forced=check(b,s)
   let score=-Infinity,move
   if(q&&!forced){
    score=evaluate(b,s)
-   if(score>=beta)return beta
+   if(score>=beta)return pv&&!legal(b,s).length?-50000+ply:beta
    alpha=Math.max(alpha,score)
   }
   const moves=legal(b,s,-1,q&&!forced)
@@ -201,24 +239,24 @@ function search(g,level=2,scale=1){
   moves.sort((a,b)=>b.rank-a.rank)
   path.set(id,count+1)
   for(const m of moves){
-   const value=-neg(after(b,m),-s,depth-1,-beta,-alpha,ply+1,b[m.t]?0:quiet+1)
-   if(value>score){score=value;move=m}
+   const child=pv?[]:undefined
+   const value=-neg(after(b,m),-s,depth-1,-beta,-alpha,ply+1,b[m.t]?0:quiet+1,child)
+   if(value>score){
+    score=value;move=m
+    if(pv)pv.splice(0,pv.length,{f:m.f,t:m.t},...child)
+   }
    if(score>alpha)alpha=score
    if(alpha>=beta){if(!b[m.t])killers[ply]=m;break}
   }
   if(count)path.set(id,count);else path.delete(id)
-  if(!q&&!count&&tt.size<60000)tt.set(cacheKey,{depth,score,move,type:score<=original?-1:score>=beta?1:0})
-  if(!ply&&move)best=move
+  if(!q&&!count&&tt.size<60000)tt.set(cacheKey,{depth,score,move,line:pv?.slice(),type:score<=original?-1:score>=beta?1:0})
+  if(!ply&&move)tree.best=move
   return score
  }
- for(let d=1;d<=max;d++){
-  try{if(neg(g.b,g.s,d,-Infinity,Infinity,0,g.quiet)>49000)break}
-  catch(e){if(e!==timeout)throw e;break}
- }
- return {f:best.f,t:best.t}
+ return tree
 }
 
-return {levels,values,search}
+return {levels,values,search,searchTree}
 })();
 modules["tutorial.js"]=(()=>{
 const {position,initial,after,legal,check,notation}=modules["rules.js"];
@@ -300,7 +338,7 @@ const basics=[
  read('Ước lượng để cân nhắc đổi quân. Xe khoảng 9 điểm, Pháo và Mã khoảng 4 đến 4,5, Sĩ và Tượng khoảng 2, Tốt 1 và mạnh hơn khi qua sông. Tướng là vô giá.'),
  read('Trước khi đi, tự hỏi đối phương đang dọa gì, quân mình có ai bảo vệ và sau khi đi có bỏ hở Tướng không. Đầu ván hãy mở đường cho Xe, đưa Mã ra, hạn chế đi Tướng sớm.'),
  read('Đọc biên bản từ bên đang đi. Đếm cột từ phải sang trái, từ 1 đến 9. Bình là đi ngang đến cột ghi sau. Tiến hoặc thoái ghi số bước nếu đi thẳng, cột đích nếu đi chéo hay đi Mã.',first,[70,67]),
- demo('Pháo 2 bình 5 là Pháo đầu. Đưa Pháo vào cột giữa để gây sức ép lên Tốt trung tâm.',first,70,67),
+ demo('Khai cuộc Pháo đầu. Đưa Pháo vào cột giữa để gây sức ép lên Tốt trung tâm.',first,70,67),
  task('Tự khai cuộc bằng Pháo đầu. Chọn Pháo bên phải của Đỏ rồi đưa vào giữa.',first,70,67),
  task('Đổi sang Đen. Đưa Mã bên trái màn hình vào trong để giữ Tốt giữa. Đây là nửa đầu của Bình phong Mã.',center,1,20,false,-1),
  task('Sau khi Đỏ cũng ra Mã, hãy đưa Mã Đen còn lại vào vị trí đối xứng. Hai Mã cùng giữ trung lộ.',after(horse,{f:82,t:65}),7,24,false,-1),
@@ -333,9 +371,9 @@ function puzzleReply(b,m,two){
  return [replies[0],solve(after(next,replies[0]),1)]
 }
 const lessons=[...basics,...puzzles.map(p=>lesson('Sát cục · '+p.title,{...p,puzzle:true,text:'Chiếu bí trong '+(p.line.length===1?'một nước.':'hai nước chiếu liên tiếp.')+' Bạn cầm Đỏ. Hãy tìm cách khóa mọi đường thoát.'})),lesson('Trận thử cùng Kỳ Lão',{trial:true})]
-function advice(step){
- if(step.puzzle)return step.hint+' '+notation(step.b,step.line[0])+'.'
- if(step.f!=null)return 'Chọn quân có vòng vàng, rồi đi theo mũi tên. '+notation(step.b,step)+'.'
+function advice(step,lang){
+ if(step.puzzle)return step.hint+' '+notation(step.b,step.line[0],lang)+'.'
+ if(step.f!=null)return 'Chọn quân có vòng vàng, rồi đi theo mũi tên. '+notation(step.b,step,lang)+'.'
  return step.focus?.length?'Hãy quan sát các điểm màu vàng trên bàn cờ.':'Đỏ đi trước. Chọn một quân của bên đến lượt để nhìn các nước đi.'
 }
 
@@ -727,7 +765,7 @@ const won=(b,p)=>!legal(b,-1).length&&check(b,-1)!==p.stalemate
 const cost=p=>values[Math.abs(p)]
 // The authored line uses the engine's defence. Allow equivalent finishes and
 // alternate forced wins, including quiet first moves in two-turn problems.
-function attempt(g,m,p,line){
+function attempt(g,m,p,line,lang){
  const b=g.b,next=after(b,m),reply=legal(next,-1)
  if(same(m,line[0]))return {rest:line.slice(1)}
  if(!p.material){
@@ -742,13 +780,13 @@ function attempt(g,m,p,line){
    }
    if(rest)return {rest:rest.moves}
   }
-  return {error:'Đen còn '+notation(next,defence)+'. '+(p.stalemate?'Hãy khóa cả đường này.':'Hãy chặn lối đỡ đó rồi chiếu bí.')}
+  return {error:'Đen còn '+notation(next,defence,lang)+'. '+(p.stalemate?'Hãy khóa cả đường này.':'Hãy chặn lối đỡ đó rồi chiếu bí.')}
  }
  const net=g.moves.reduce((v,a)=>v-Math.sign(a.taken)*cost(a.taken),0)+cost(b[m.t])
  const counter=reply.find(r=>net-cost(next[r.t])<p.material&&next[r.t]>0)
  if(net>=p.material&&!counter)return {rest:[]}
  if(line.length===1){
-  if(counter)return {error:'Đen có thể ăn lại bằng '+notation(next,counter)+'. Hãy tính cả quân mình sẽ mất.'}
+  if(counter)return {error:'Đen có thể ăn lại bằng '+notation(next,counter,lang)+'. Hãy tính cả quân mình sẽ mất.'}
   return {error:'Chưa ăn đủ quân. Mục tiêu là '+objectives[p.material].toLowerCase()+'.'}
  }
  if(!reply.length)return {error:'Bạn đã thắng ván, nhưng hãy thử lại để luyện cách ăn quân. '+p.idea}
@@ -765,7 +803,7 @@ function attempt(g,m,p,line){
     if(!answer||answer.score<score)answer={score,moves:[r,q]}
    }
    if(!answer||answer.score<p.material)
-    return {error:'Sau '+notation(next,r)+', bạn không thể ăn đủ quân an toàn ở lượt cuối. '+p.idea}
+    return {error:'Sau '+notation(next,r,lang)+', bạn không thể ăn đủ quân an toàn ở lượt cuối. '+p.idea}
    if(!best||answer.score<best.score)best=answer
   }
   return {rest:best.moves}
@@ -1641,11 +1679,11 @@ function inscription(c,p,icons,wood,labels,shade){
  }
  if(!labels)return
  c.beginPath()
- for(const [a,b] of [[-37,13],[37,13],[33,24],[34,30],[24,36],[-24,36],[-34,30],[-33,24]])c.lineTo(a,b)
+ for(const [a,b] of [[-44,10],[44,10],[42,25],[43,36],[32,41],[-32,41],[-43,36],[-42,25]])c.lineTo(a,b)
  c.closePath();c.strokeStyle=shade;c.lineWidth=3;c.stroke()
  c.fillStyle=gradient(c.createLinearGradient(0,12,0,36),'#fffac6','#ffdc84','#efb355');c.fill()
- c.textBaseline='middle';c.font='bold 21px Arial,sans-serif';c.fillStyle='#2b1005'
- c.fillText(names[type],0,25.5,61)
+ c.textBaseline='middle';c.font='bold 29px Arial,sans-serif';c.fillStyle='#2b1005'
+ c.fillText(names[type],0,26,80)
 }
 function token(scale,p,skin,labels,rotate){
  // Keep the 116-square sprite and (58,55) origin shared by the capture shards.
@@ -1672,7 +1710,7 @@ function token(scale,p,skin,labels,rotate){
  c.save()
  if(rotate&&p<0)c.rotate(Math.PI)
  trim(c,type,wood?(red?'#b82c17':'#483221'):gold,wood?'#ffdc8c':shade)
- inscription(c,p,skin==='icons',wood,labels,shade)
+ inscription(c,p,skin==='icons'&&labels,wood,labels,shade)
  c.restore()
  // Reflections stay fixed to the light source even for face-to-face play.
  c.beginPath();c.arc(0,0,38.6,3.33,5.38);c.quadraticCurveTo(-23,-14,-38,-7)
@@ -1705,6 +1743,60 @@ function paintMiniatures(root,skin,labels=false){
  }
 }
 
+const movement=[
+ '',
+ 'Đi ngang hoặc dọc một bước trong cung. Hai Tướng không được nhìn thẳng nhau.',
+ 'Đi chéo một bước trong cung.',
+ 'Đi chéo hai bước, không qua sông. Điểm giữa phải trống.',
+ 'Đi ngang hoặc dọc bao nhiêu bước cũng được nếu đường trống.',
+ 'Đi thẳng như Xe. Khi ăn phải nhảy qua đúng một quân làm ngòi.',
+ 'Đi hình chữ L, một bước thẳng rồi một bước chéo ra xa. Bước thẳng không được bị chặn.',
+ 'Tiến một bước. Qua sông được đi ngang một bước, không được lùi.'
+]
+function pieceHelp(board){
+ const {c,host}=board
+ if(!c.addEventListener)return
+ const tip=document.createElement('div')
+ tip.className='piece-help'
+ tip.setAttribute('role','tooltip')
+ host.append(tip)
+ let timer,hideTimer,active=null,pressed=false
+ function clear(){
+  clearTimeout(timer);clearTimeout(hideTimer)
+  active=null;tip.hidden=true
+ }
+ function arm(e,down){
+  const i=board.hit(e),p=board.state?.b[i]
+  if(!down&&active===i)return
+  clear()
+  if(!p)return
+  active=i
+  timer=setTimeout(()=>{
+   if(board.state?.b[i]!==p)return
+   board.held=down
+   tip.textContent=names[Math.abs(p)]+' '+color(Math.sign(p))+' · '+movement[Math.abs(p)]
+   tip.style.top=board.point(i)[1]<H/2?'auto':'3%'
+   tip.style.bottom=board.point(i)[1]<H/2?'3%':'auto'
+   tip.hidden=false
+   if(down)hideTimer=setTimeout(clear,4000)
+  },down?520:380)
+ }
+ clear()
+ c.addEventListener('pointerdown',e=>{
+  pressed=true;board.held=false
+  arm(e,true)
+ })
+ c.addEventListener('pointermove',e=>{
+  if(pressed){if(active!==board.hit(e))clear()}
+  else if(e.pointerType==='mouse')arm(e,false)
+ })
+ c.addEventListener('pointerup',()=>{pressed=false;if(!board.held)clear()})
+ c.addEventListener('pointercancel',()=>{pressed=false;clear()})
+ c.addEventListener('pointerleave',()=>{if(!board.held)clear()})
+ c.addEventListener('contextmenu',e=>e.preventDefault())
+ return clear
+}
+
 let paperCache
 class Board{
  constructor(host,opt,onTap,flip=false,rotate=false){
@@ -1713,11 +1805,11 @@ class Board{
   this.host=host
   this.marks=host.children[2]
   this.ctx=this.c.getContext('2d')
+  this.hideHelp=pieceHelp(this)
   this.c.onclick=e=>{
-   const r=this.c.getBoundingClientRect()
-   const col=Math.floor(((e.clientX-r.left)*W/r.width-20)/100)
-   const row=Math.floor(((e.clientY-r.top)*H/r.height-20)/100)
-   if(col>=0&&col<9&&row>=0&&row<10){this.cursor=null;onTap(this.index(col+row*9))}
+   if(this.held){this.held=false;return}
+   const i=this.hit(e)
+   if(i!=null){this.cursor=null;onTap(i)}
   }
   this.c.onkeydown=e=>{
    const d={ArrowLeft:-1,ArrowRight:1,ArrowUp:-9,ArrowDown:9}[e.key]
@@ -1739,7 +1831,14 @@ class Board{
    this.observer.observe(host)
   }
  }
+ hit(e){
+  const r=this.c.getBoundingClientRect()
+  const col=Math.floor(((e.clientX-r.left)*W/r.width-20)/100)
+  const row=Math.floor(((e.clientY-r.top)*H/r.height-20)/100)
+  return col>=0&&col<9&&row>=0&&row<10?this.index(col+row*9):null
+ }
  destroy(){
+  this.hideHelp?.()
   this.observer?.disconnect()
   window.removeEventListener?.('resize',this.resize)
   reduced.removeEventListener?.('change',this.refresh)
@@ -1761,22 +1860,19 @@ class Board{
    }
   }
   const {theme,labels,skin}=this.opt
-  const compact=labels&&this.c.clientWidth*92/W<40
-  const key=[width,theme,skin,labels,compact,this.rotate].join('/')
+  const key=[width,theme,skin,labels,this.rotate].join('/')
   if(this.assets?.key===key)return
   if(paperCache?.width!==width||paperCache.theme!==theme){
    paperCache={width,theme,paper:surface(scale,theme==='jade')}
   }
-  const pieces={},selected={}
-  for(let p=-7;p<=7;p++)if(p){
-   pieces[p]=sprite(116*scale,p,skin,labels&&!compact,this.rotate)
-   selected[p]=compact?sprite(116*scale,p,skin,true,this.rotate):pieces[p]
-  }
-  this.assets={key,pieces,selected,paper:paperCache.paper}
+  const pieces={}
+  for(let p=-7;p<=7;p++)if(p)pieces[p]=sprite(116*scale,p,skin,labels,this.rotate)
+  this.assets={key,pieces,selected:pieces,paper:paperCache.paper}
  }
  show(state,move){
   const level=reduced.matches?'off':this.opt.effects
   const changed=this.state?.b!==state.b
+  if(changed)this.hideHelp?.()
   const trail=level==='full'?this.flight?.trail:null
   if(move||changed||level!==this.level)this.stopFlight?.(!!move||!changed)
   this.state=state
@@ -1964,7 +2060,7 @@ const art=i=>'<i class="art" aria-hidden="true" style="--pos:'+i%3*50+'% '+Math.
 return {icon,art}
 })();
 modules["app.js"]=(()=>{
-const {game,play,undo,legal,check,after,notation,explain,names,color}=modules["rules.js"];
+const {game,play,undo,legal,check,after,notation,moveNames,explain,names,color}=modules["rules.js"];
 const {levels,values}=modules["engine.js"];
 const {lessons,advice,puzzleReply}=modules["tutorial.js"];
 const {floors,stars,migrate,goal,attempt,bossHint}=modules["tower.js"];
@@ -1984,7 +2080,9 @@ function load(key,fallback){
 function save(key,data){
  try{localStorage.setItem('ky.'+key,JSON.stringify(data))}catch{notice('Trình duyệt không cho lưu tiến độ.')}
 }
-const opt={sound:true,volume:90,vibrate:true,labels:true,theme:'wood',skin:'bloodstone',effects:matchMedia('(prefers-reduced-motion: reduce)').matches?'off':'full',...load('options',{})}
+const opt={sound:true,volume:90,vibrate:true,labels:true,moveLabels:true,language:'vi',theme:'wood',skin:'bloodstone',effects:matchMedia('(prefers-reduced-motion: reduce)').matches?'off':'full',...load('options',{})}
+const lang=()=>opt.moveLabels?opt.language:'off'
+const describe=(b,m)=>notation(b,m,lang())
 function syncAudio(){
  setVolume(opt.sound?opt.volume/100:0)
  if(opt.sound)unlock()
@@ -2017,6 +2115,7 @@ function screen(title,html,go=home,cls=''){
  back=go;document.body.className=cls+' fx-'+opt.effects;header(title);app.innerHTML=html
  window.scrollTo(0,0)
 }
+const ui={screen,home,opt,notice,dialog,card:n=>floorInfo(n-1,false,true)}
 function home(){
  connection?.close();connection=null
  const modes=[['learn','Luyện tập','Học từ đầu · '+progress.done+'/'+lessons.length+' bài'],['ai','Đấu với máy','5 cấp độ từ Tập sự đến Cao thủ'],['tower','Leo tháp','Tầng '+Math.min(floors.length,progress.stars.length+1)+'/'+floors.length+' · '+progress.stars.reduce((a,b)=>a+b,0)+' sao']]
@@ -2030,20 +2129,47 @@ const select=(key,items,current)=>`<select id="${key}">${items.map(([v,label])=>
 const toggle=(key,label,value)=>`<label>${label}<input type="checkbox" id="${key}" ${value?'checked':''}></label>`
 const skins=[['bloodstone','Ngọc Huyết & Hắc Thạch'],['wood','Gỗ cổ điển'],['icons','Biểu tượng']]
 const miniature=p=>`<canvas data-piece="${p}" aria-hidden="true"></canvas>`
+function updateDisplay(){
+ if(session){
+  paint()
+  historyStrip(session.g)
+  const history=app.querySelector?.('[data-action=history]')
+  if(history)history.disabled=!opt.moveLabels
+  if(session.feedback)session.feedback()
+ }
+ ui.onDisplay?.()
+}
+function displayOptions(){
+ return {labels:$('labels').checked,moveLabels:$('moveLabels').checked??true,language:$('language').value||'vi'}
+}
 function settings(){
  dialog('Cài đặt',`<div class="piece-options">
  <label for="skin">Quân cờ</label>${select('skin',skins,opt.skin)}
  <div id="preview" aria-label="Xem trước quân cờ">${[1,-6,5,-1].map(miniature).join('')}</div>
- ${toggle('labels','Tên quân tiếng Việt',opt.labels)}
- <small>Trên bàn nhỏ, tên hiện khi chọn quân.</small></div>
+ </div>
+ <section class="piece-options"><h3>Hiển thị tên</h3>
+ ${toggle('labels','Tên quân tiếng Việt trên quân cờ',opt.labels)}
+ ${toggle('moveLabels','Tên nước cờ',opt.moveLabels)}
+ <label>Ngôn ngữ ký hiệu ${select('language',[['vi','Tiếng Việt'],['zh','Chữ Hán'],['wxf','Quốc tế']],opt.language)}</label></section>
  <label>Bàn cờ ${select('theme',[['wood','Gỗ trầm'],['jade','Ngọc bích']],opt.theme)}</label>
  <label>Hiệu ứng ${select('effects',[['full','Đầy đủ'],['low','Nhẹ'],['off','Tối giản']],opt.effects)}</label>`+
  toggle('soundOn','Âm thanh',opt.sound)+
  `<label>Âm lượng <input type="range" id="volume" min="0" max="100" value="${Number(opt.volume)}"></label>`+
  toggle('vibrate','Rung',opt.vibrate),
  button('close','Hủy')+button('save','Lưu','primary'))
- const preview=()=>paintMiniatures($('preview'),$('skin').value,$('labels').checked)
- $('skin').onchange=$('labels').onchange=preview
+ const preview=()=>paintMiniatures($('preview'),$('skin').value,$('labels').checked??opt.labels)
+ const previous={labels:opt.labels,moveLabels:opt.moveLabels,language:opt.language}
+ modal.onclose=()=>{
+  modal.onclose=null
+  Object.assign(opt,previous)
+  updateDisplay()
+ }
+ $('skin').onchange=preview
+ for(const key of ['labels','moveLabels','language'])$(key).onchange=()=>{
+  Object.assign(opt,displayOptions())
+  preview()
+  updateDisplay()
+ }
  preview()
 }
 function configure(local=false){
@@ -2078,14 +2204,14 @@ function book(){
    <strong>${s?f.name:'Chưa mở'}</strong>${s?'<span class="stars">'+starText(s)+'</span>':icon('lock',18)}`,'scroll-card',s?'':'disabled')
  }).join('')}</div>`).join(''))
 }
-function floorInfo(i,review=false){
+function floorInfo(i,review=false,reference=false){
  const f=floors[i]
- if(!f||i>progress.stars.length||review&&!progress.stars[i])return
+ if(!f||!reference&&(i>progress.stars.length||review&&!progress.stars[i]))return
  dialog('Bí kíp · Tầng '+f.n,`<div class="manual"><small>${f.chapter}</small>
   <h2>${f.name}</h2><div lang="zh">${f.chineseName}</div>
   <p>${f.explanation}</p><strong>${f.keyIdea}</strong></div>
   <small>${f.puzzles.length} thế cờ${f.boss?' · Boss đấu máy '+levels[f.level]:''}. Giải đúng hết, không cần trợ giúp được 3 sao. Một lần được 2 sao, từ hai lần được 1 sao. Mỗi lần gợi ý hoặc hối cờ tính một lần.</small>`,
- button('close','Quay lại')+button((review?'review-':'climb-')+i,'Xem minh họa','primary'))
+ button('close','Quay lại')+(reference?'':button((review?'review-':'climb-')+i,'Xem minh họa','primary')))
 }
 function openLesson(i,j=0){
  const step=lessons[i].steps[j]
@@ -2143,7 +2269,8 @@ function towerDemo(){
  function preview(){
   const m=step.line[g.moves.length]
   a.hint=m
-  feedback(color(g.s)+' · '+notation(g.b,m)+(g.b[m.t]?' · ăn '+names[Math.abs(g.b[m.t])]:''))
+  const {b,s}=g
+  feedback(()=>color(s)+(opt.moveLabels?' · '+describe(b,m):' đi quân')+(b[m.t]?' · ăn '+names[Math.abs(b[m.t])]:''))
   paint()
   schedule(()=>{
    play(g,m);a.hint=null
@@ -2165,8 +2292,12 @@ function towerDemo(){
 }
 function solveTower(m){
  const a=session,{step,g}=a
- const {rest,error}=attempt(g,m,step,step.line)
- if(error){a.helps++;a.selected=null;paint();return feedback(error)}
+ const {rest,error}=attempt(g,m,step,step.line,lang())
+ if(error){
+  a.helps++;a.selected=null;paint()
+  const original=lang()
+  return feedback(()=>lang()===original?error:attempt(g,m,step,step.line,lang()).error)
+ }
  play(g,m)
  a.hint=a.focus=a.selected=null
  a.done=!rest.length
@@ -2181,7 +2312,7 @@ function solveTower(m){
  later(()=>{
   play(g,rest[0]);a.busy=false;step.line=rest.slice(1)
   render(g.moves.at(-1))
-  feedback('Đen đi '+g.moves.at(-1).text+'. Còn '+Math.ceil(step.line.length/2)+' nước Đỏ.')
+  feedback(()=>'Đen đi '+moveNames(g,lang()).at(-1)+'. Còn '+Math.ceil(step.line.length/2)+' nước Đỏ.')
  },900)
 }
 function award(a){
@@ -2240,7 +2371,11 @@ function later(fn,ms){
  const a=session
  setTimeout(()=>{if(session===a)fn()},ms)
 }
-function feedback(msg){$('feedback').textContent=msg}
+function feedback(msg){
+ session.feedback=typeof msg==='function'?()=>$('feedback').textContent=msg():null
+ if(session.feedback)session.feedback()
+ else $('feedback').textContent=msg
+}
 function demonstrate(){
  const a=session
  a.g=game(a.step.b,a.step.s);a.busy=true;a.done=false;a.hint=a.step
@@ -2283,6 +2418,14 @@ function status(){
  if(!teaching)updateClocks(session)
  if(session.historyCount===count&&session.historyResult===g.result?.why)return
  session.historyCount=count;session.historyResult=g.result?.why
+ if(location.protocol!=='file:'&&(!teaching||floor)){
+  const record={kind:floor?'Leo tháp · '+floor.n:online?'Trực tuyến':session.local?'Chơi cùng máy':'Đấu với máy',
+   b:session.step?.b||floor?.b||undefined,s:session.step?.s||1,moves:g.moves.map(({f,t})=>({f,t}))}
+  if(g.result||floor&&session.done){
+   save('lastGame',record)
+   save('currentGame',null)
+  }else save('currentGame',record)
+ }
  if(!teaching)for(const side of [1,-1]){
   $('seat'+side).className='player '+(side>0?'red':'black')+(!g.result&&side===g.s?' active':'')
   const taken=new Map()
@@ -2294,8 +2437,14 @@ function status(){
  if(!teaching)paintMiniatures(app,opt.skin)
  const reverse=(teaching||session.local)&&g.s<0
  $('files').innerHTML=Array.from({length:9},(_,k)=>'<span>'+(reverse?k+1:9-k)+'</span>').join('')
+ historyStrip(g)
+}
+function historyStrip(g){
  const strip=$('last')
- strip.innerHTML=g.moves.map((m,k)=>`<span class="chip ${m.p>0?'red':''}"><b>${Math.floor(k/2)+1}.</b> ${m.text}${m.taken?' × '+names[Math.abs(m.taken)]:''}</span>`).join('')||'<small>Chạm quân để xem nước đi</small>'
+ strip.hidden=!opt.moveLabels
+ if(strip.hidden){strip.innerHTML='';return}
+ const moves=moveNames(g,lang())
+ strip.innerHTML=g.moves.map((m,k)=>`<span class="chip ${m.p>0?'red':''}"><b>${Math.floor(k/2)+1}.</b> ${moves[k]}${m.taken?' × '+names[Math.abs(m.taken)]:''}</span>`).join('')||'<small>Chạm quân để xem nước đi</small>'
  strip.scrollLeft=strip.scrollWidth
 }
 function render(move){
@@ -2308,7 +2457,7 @@ function render(move){
   const controls=online?tool('draw','Cầu hòa',!!g.result||!!online.offer)+tool('emoji','Cảm xúc')+
    button('chat',icon('chat',20)+'Chat<span id="unread"></span>','','aria-haspopup="dialog" aria-controls="chat"'):
    tool('undo','Hối cờ'+(a.limit<Infinity?' '+(a.limit-a.undos):''),!!step||!!g.result||!g.moves.length||a.undos>=a.limit||a.side===-1&&g.moves.length===1)+tool('hint','Gợi ý',!!g.result)
-  $('tools').innerHTML=`<div class="tools">${controls}${tool('history','Biên bản')}${tool('resign','Xin thua',!!g.result)}${online?'':tool('new','Ván mới')}</div>`
+  $('tools').innerHTML=`<div class="tools">${controls}${tool('history','Biên bản',!opt.moveLabels)}${tool('resign','Xin thua',!!g.result)}${online?'':tool('new','Ván mới')}</div>`
   if(online){onlineOptions();a.chat.badge()}
   if(g.result)$('extra').innerHTML=`<div class="actions">${button('result','Xem kết quả','primary')}</div>`
  }
@@ -2334,7 +2483,7 @@ function tap(t){
  const m={f,t}
  if(step?.puzzle)return a.floor?solveTower(m):tryPuzzle(m)
  if(teaching&&step.f!=null&&(f!==step.f||t!==step.t)){
-  return feedback('Nước này hợp lệ nhưng chưa đạt mục tiêu. Hãy thử '+notation(g.b,step)+' để đến đúng điểm sáng.')
+  return feedback(()=>'Nước này hợp lệ nhưng chưa đạt mục tiêu. Hãy thử '+describe(g.b,step)+' để đến đúng điểm sáng.')
  }
  if(teaching&&step.f==null)return feedback('Đây là bước quan sát. Chọn Tiếp để sang phần thực hành.')
  if(a.online){connection.send('move',m);return}
@@ -2346,7 +2495,7 @@ function tryPuzzle(m){
  if(!line){
   a.helps++
   const next=after(g.b,m),escape=legal(next,-1)[0]
-  return feedback(!check(next,-1)?'Tướng Đen chưa bị chiếu. Hãy tìm nước tấn công trực tiếp.':!escape?'Thử lại.':'Đen có thể đáp '+notation(next,escape)+'. Hãy khóa hết đường thoát trong số nước yêu cầu.')
+  return feedback(()=>!check(next,-1)?'Tướng Đen chưa bị chiếu. Hãy tìm nước tấn công trực tiếp.':!escape?'Thử lại.':'Đen có thể đáp '+describe(next,escape)+'. Hãy khóa hết đường thoát trong số nước yêu cầu.')
  }
  if(!line.length)return applyMove(m)
  a.busy=true;play(g,m);a.selected=a.hint=null;render(g.moves.at(-1));feedback('Đúng hướng! Hãy xem Đen đáp lại.')
@@ -2362,7 +2511,7 @@ function applyMove(m){
  a.worker?.terminate();a.worker=null
  a.selected=a.hint=null
  if(teaching)a.done=true
- feedback(teaching?'Chính xác! '+g.moves.at(-1).text+'. '+(g.result?.why||'Bạn đã hoàn thành bước này.'):'')
+ feedback(teaching?()=>'Chính xác! '+(opt.moveLabels?moveNames(g,lang()).at(-1)+'. ':'')+(g.result?.why||'Bạn đã hoàn thành bước này.'):'')
  render(g.moves.at(-1))
  if(!teaching)nextTurn()
 }
@@ -2411,7 +2560,7 @@ function think(hint=false){
   if(g.result||count!==g.moves.length)return
   if(hint){
    a.hint=m;paint()
-   feedback((a.trial?warning(g):'')+'Gợi ý · '+notation(g.b,m)+'.')
+   feedback(()=>(a.trial?warning(g):'')+'Gợi ý · '+describe(g.b,m)+'.')
   }else later(()=>{
    if(g.moves.length!==count||g.b!==position||g.result)return
    a.busy=false;applyMove(m)
@@ -2438,7 +2587,7 @@ function hint(){
    feedback('Hãy dùng '+names[g.b[m.f]]+' được khoanh sáng. '+step.idea)
   }else{
    a.focus=null;a.hint=m
-   feedback('Đi '+notation(g.b,m)+'.')
+   feedback(()=>'Đi '+describe(g.b,m)+'.')
   }
   render();return
  }
@@ -2447,10 +2596,10 @@ function hint(){
   if(step.puzzle||step.f!=null){
    a.helps++;a.hint=step.puzzle?step.line[0]:step;paint()
   }
-  feedback(advice(step));return
+  feedback(()=>advice(step,lang()));return
  }
  if(a.busy||g.result||teaching)return
- if(a.hint)return feedback('Gợi ý · '+notation(g.b,a.hint))
+ if(a.hint)return feedback(()=>'Gợi ý · '+describe(g.b,a.hint))
  if(a.worker)return
  a.helps++
  if(a.floor){
@@ -2458,7 +2607,7 @@ function hint(){
   if(cue){
    a.hint=cue.move;paint()
    const t=cue.technique
-   feedback((t?t.name+' · '+t.keyIdea:'Chiếu bí')+'. '+notation(g.b,a.hint)+'.')
+   feedback(()=>(t?t.name+' · '+t.keyIdea:'Chiếu bí')+'. '+describe(g.b,a.hint)+'.')
    return
   }
  }
@@ -2485,7 +2634,8 @@ function restart(){
 }
 function moveHistory(){
  const list=session.g.moves
- const lines=list.map((m,i)=>(i%2?'':'<span>'+(i/2+1)+'.</span>')+'<span>'+m.text+'</span>').join('')
+ const moves=moveNames(session.g,lang())
+ const lines=list.map((m,i)=>(i%2?'':'<span>'+(i/2+1)+'.</span>')+'<span>'+moves[i]+'</span>').join('')
  dialog('Biên bản',lines?'<div class="history">'+lines+'</div>':'<p>Chưa có nước đi.</p>')
  const box=modal.querySelector('.history')
  if(box)box.scrollTop=box.scrollHeight
@@ -2560,11 +2710,13 @@ const actions={
  settings,sound:changeSound,close:()=>modal.close(),
  save:()=>{
   Object.assign(opt,{sound:$('soundOn').checked,volume:+$('volume').value,vibrate:$('vibrate').checked,
-   labels:$('labels').checked,theme:$('theme').value,skin:$('skin').value,effects:$('effects').value})
+   ...displayOptions(),theme:$('theme').value,skin:$('skin').value,effects:$('effects').value})
   syncAudio()
   document.body.className=document.body.className.replace(/fx-\w+/,'fx-'+opt.effects)
+  modal.onclose=null
   save('options',opt);modal.close();header(document.querySelector('#top h2')?.textContent||'')
-  if(session){paint();paintMiniatures(app,opt.skin)}
+  updateDisplay()
+  if(session)paintMiniatures(app,opt.skin)
  },
  local:()=>configure(true),ai:()=>configure(),
  goLocal:()=>start({kind:'local',rotate:$('rotate').checked}),
@@ -2611,6 +2763,6 @@ home()
 if(resetTower)notice('Tháp mới có 40 bí kíp. Đã lưu riêng sao cũ và bắt đầu từ tầng 1.')
 if(roomId)network('join',roomId)
 
-return {}
+return {ui}
 })();
 })();

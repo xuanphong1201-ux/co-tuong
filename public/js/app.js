@@ -1,4 +1,4 @@
-import {game,play,undo,legal,check,after,notation,explain,names,color} from './rules.js'
+import {game,play,undo,legal,check,after,notation,moveNames,explain,names,color} from './rules.js'
 import {levels,values} from './engine.js'
 import {lessons,advice,puzzleReply} from './tutorial.js'
 import {floors,stars,migrate,goal,attempt,bossHint} from './tower.js'
@@ -18,7 +18,9 @@ function load(key,fallback){
 function save(key,data){
  try{localStorage.setItem('ky.'+key,JSON.stringify(data))}catch{notice('Trình duyệt không cho lưu tiến độ.')}
 }
-const opt={sound:true,volume:90,vibrate:true,labels:true,theme:'wood',skin:'bloodstone',effects:matchMedia('(prefers-reduced-motion: reduce)').matches?'off':'full',...load('options',{})}
+const opt={sound:true,volume:90,vibrate:true,labels:true,moveLabels:true,language:'vi',theme:'wood',skin:'bloodstone',effects:matchMedia('(prefers-reduced-motion: reduce)').matches?'off':'full',...load('options',{})}
+const lang=()=>opt.moveLabels?opt.language:'off'
+const describe=(b,m)=>notation(b,m,lang())
 function syncAudio(){
  setVolume(opt.sound?opt.volume/100:0)
  if(opt.sound)unlock()
@@ -51,6 +53,7 @@ function screen(title,html,go=home,cls=''){
  back=go;document.body.className=cls+' fx-'+opt.effects;header(title);app.innerHTML=html
  window.scrollTo(0,0)
 }
+export const ui={screen,home,opt,notice,dialog,card:n=>floorInfo(n-1,false,true)}
 function home(){
  connection?.close();connection=null
  const modes=[['learn','Luyện tập','Học từ đầu · '+progress.done+'/'+lessons.length+' bài'],['ai','Đấu với máy','5 cấp độ từ Tập sự đến Cao thủ'],['tower','Leo tháp','Tầng '+Math.min(floors.length,progress.stars.length+1)+'/'+floors.length+' · '+progress.stars.reduce((a,b)=>a+b,0)+' sao']]
@@ -64,20 +67,47 @@ const select=(key,items,current)=>`<select id="${key}">${items.map(([v,label])=>
 const toggle=(key,label,value)=>`<label>${label}<input type="checkbox" id="${key}" ${value?'checked':''}></label>`
 const skins=[['bloodstone','Ngọc Huyết & Hắc Thạch'],['wood','Gỗ cổ điển'],['icons','Biểu tượng']]
 const miniature=p=>`<canvas data-piece="${p}" aria-hidden="true"></canvas>`
+function updateDisplay(){
+ if(session){
+  paint()
+  historyStrip(session.g)
+  const history=app.querySelector?.('[data-action=history]')
+  if(history)history.disabled=!opt.moveLabels
+  if(session.feedback)session.feedback()
+ }
+ ui.onDisplay?.()
+}
+function displayOptions(){
+ return {labels:$('labels').checked,moveLabels:$('moveLabels').checked??true,language:$('language').value||'vi'}
+}
 function settings(){
  dialog('Cài đặt',`<div class="piece-options">
  <label for="skin">Quân cờ</label>${select('skin',skins,opt.skin)}
  <div id="preview" aria-label="Xem trước quân cờ">${[1,-6,5,-1].map(miniature).join('')}</div>
- ${toggle('labels','Tên quân tiếng Việt',opt.labels)}
- <small>Trên bàn nhỏ, tên hiện khi chọn quân.</small></div>
+ </div>
+ <section class="piece-options"><h3>Hiển thị tên</h3>
+ ${toggle('labels','Tên quân tiếng Việt trên quân cờ',opt.labels)}
+ ${toggle('moveLabels','Tên nước cờ',opt.moveLabels)}
+ <label>Ngôn ngữ ký hiệu ${select('language',[['vi','Tiếng Việt'],['zh','Chữ Hán'],['wxf','Quốc tế']],opt.language)}</label></section>
  <label>Bàn cờ ${select('theme',[['wood','Gỗ trầm'],['jade','Ngọc bích']],opt.theme)}</label>
  <label>Hiệu ứng ${select('effects',[['full','Đầy đủ'],['low','Nhẹ'],['off','Tối giản']],opt.effects)}</label>`+
  toggle('soundOn','Âm thanh',opt.sound)+
  `<label>Âm lượng <input type="range" id="volume" min="0" max="100" value="${Number(opt.volume)}"></label>`+
  toggle('vibrate','Rung',opt.vibrate),
  button('close','Hủy')+button('save','Lưu','primary'))
- const preview=()=>paintMiniatures($('preview'),$('skin').value,$('labels').checked)
- $('skin').onchange=$('labels').onchange=preview
+ const preview=()=>paintMiniatures($('preview'),$('skin').value,$('labels').checked??opt.labels)
+ const previous={labels:opt.labels,moveLabels:opt.moveLabels,language:opt.language}
+ modal.onclose=()=>{
+  modal.onclose=null
+  Object.assign(opt,previous)
+  updateDisplay()
+ }
+ $('skin').onchange=preview
+ for(const key of ['labels','moveLabels','language'])$(key).onchange=()=>{
+  Object.assign(opt,displayOptions())
+  preview()
+  updateDisplay()
+ }
  preview()
 }
 function configure(local=false){
@@ -112,14 +142,14 @@ function book(){
    <strong>${s?f.name:'Chưa mở'}</strong>${s?'<span class="stars">'+starText(s)+'</span>':icon('lock',18)}`,'scroll-card',s?'':'disabled')
  }).join('')}</div>`).join(''))
 }
-function floorInfo(i,review=false){
+function floorInfo(i,review=false,reference=false){
  const f=floors[i]
- if(!f||i>progress.stars.length||review&&!progress.stars[i])return
+ if(!f||!reference&&(i>progress.stars.length||review&&!progress.stars[i]))return
  dialog('Bí kíp · Tầng '+f.n,`<div class="manual"><small>${f.chapter}</small>
   <h2>${f.name}</h2><div lang="zh">${f.chineseName}</div>
   <p>${f.explanation}</p><strong>${f.keyIdea}</strong></div>
   <small>${f.puzzles.length} thế cờ${f.boss?' · Boss đấu máy '+levels[f.level]:''}. Giải đúng hết, không cần trợ giúp được 3 sao. Một lần được 2 sao, từ hai lần được 1 sao. Mỗi lần gợi ý hoặc hối cờ tính một lần.</small>`,
- button('close','Quay lại')+button((review?'review-':'climb-')+i,'Xem minh họa','primary'))
+ button('close','Quay lại')+(reference?'':button((review?'review-':'climb-')+i,'Xem minh họa','primary')))
 }
 function openLesson(i,j=0){
  const step=lessons[i].steps[j]
@@ -177,7 +207,8 @@ function towerDemo(){
  function preview(){
   const m=step.line[g.moves.length]
   a.hint=m
-  feedback(color(g.s)+' · '+notation(g.b,m)+(g.b[m.t]?' · ăn '+names[Math.abs(g.b[m.t])]:''))
+  const {b,s}=g
+  feedback(()=>color(s)+(opt.moveLabels?' · '+describe(b,m):' đi quân')+(b[m.t]?' · ăn '+names[Math.abs(b[m.t])]:''))
   paint()
   schedule(()=>{
    play(g,m);a.hint=null
@@ -199,8 +230,12 @@ function towerDemo(){
 }
 function solveTower(m){
  const a=session,{step,g}=a
- const {rest,error}=attempt(g,m,step,step.line)
- if(error){a.helps++;a.selected=null;paint();return feedback(error)}
+ const {rest,error}=attempt(g,m,step,step.line,lang())
+ if(error){
+  a.helps++;a.selected=null;paint()
+  const original=lang()
+  return feedback(()=>lang()===original?error:attempt(g,m,step,step.line,lang()).error)
+ }
  play(g,m)
  a.hint=a.focus=a.selected=null
  a.done=!rest.length
@@ -215,7 +250,7 @@ function solveTower(m){
  later(()=>{
   play(g,rest[0]);a.busy=false;step.line=rest.slice(1)
   render(g.moves.at(-1))
-  feedback('Đen đi '+g.moves.at(-1).text+'. Còn '+Math.ceil(step.line.length/2)+' nước Đỏ.')
+  feedback(()=>'Đen đi '+moveNames(g,lang()).at(-1)+'. Còn '+Math.ceil(step.line.length/2)+' nước Đỏ.')
  },900)
 }
 function award(a){
@@ -274,7 +309,11 @@ function later(fn,ms){
  const a=session
  setTimeout(()=>{if(session===a)fn()},ms)
 }
-function feedback(msg){$('feedback').textContent=msg}
+function feedback(msg){
+ session.feedback=typeof msg==='function'?()=>$('feedback').textContent=msg():null
+ if(session.feedback)session.feedback()
+ else $('feedback').textContent=msg
+}
 function demonstrate(){
  const a=session
  a.g=game(a.step.b,a.step.s);a.busy=true;a.done=false;a.hint=a.step
@@ -317,6 +356,14 @@ function status(){
  if(!teaching)updateClocks(session)
  if(session.historyCount===count&&session.historyResult===g.result?.why)return
  session.historyCount=count;session.historyResult=g.result?.why
+ if(location.protocol!=='file:'&&(!teaching||floor)){
+  const record={kind:floor?'Leo tháp · '+floor.n:online?'Trực tuyến':session.local?'Chơi cùng máy':'Đấu với máy',
+   b:session.step?.b||floor?.b||undefined,s:session.step?.s||1,moves:g.moves.map(({f,t})=>({f,t}))}
+  if(g.result||floor&&session.done){
+   save('lastGame',record)
+   save('currentGame',null)
+  }else save('currentGame',record)
+ }
  if(!teaching)for(const side of [1,-1]){
   $('seat'+side).className='player '+(side>0?'red':'black')+(!g.result&&side===g.s?' active':'')
   const taken=new Map()
@@ -328,8 +375,14 @@ function status(){
  if(!teaching)paintMiniatures(app,opt.skin)
  const reverse=(teaching||session.local)&&g.s<0
  $('files').innerHTML=Array.from({length:9},(_,k)=>'<span>'+(reverse?k+1:9-k)+'</span>').join('')
+ historyStrip(g)
+}
+function historyStrip(g){
  const strip=$('last')
- strip.innerHTML=g.moves.map((m,k)=>`<span class="chip ${m.p>0?'red':''}"><b>${Math.floor(k/2)+1}.</b> ${m.text}${m.taken?' × '+names[Math.abs(m.taken)]:''}</span>`).join('')||'<small>Chạm quân để xem nước đi</small>'
+ strip.hidden=!opt.moveLabels
+ if(strip.hidden){strip.innerHTML='';return}
+ const moves=moveNames(g,lang())
+ strip.innerHTML=g.moves.map((m,k)=>`<span class="chip ${m.p>0?'red':''}"><b>${Math.floor(k/2)+1}.</b> ${moves[k]}${m.taken?' × '+names[Math.abs(m.taken)]:''}</span>`).join('')||'<small>Chạm quân để xem nước đi</small>'
  strip.scrollLeft=strip.scrollWidth
 }
 function render(move){
@@ -342,7 +395,7 @@ function render(move){
   const controls=online?tool('draw','Cầu hòa',!!g.result||!!online.offer)+tool('emoji','Cảm xúc')+
    button('chat',icon('chat',20)+'Chat<span id="unread"></span>','','aria-haspopup="dialog" aria-controls="chat"'):
    tool('undo','Hối cờ'+(a.limit<Infinity?' '+(a.limit-a.undos):''),!!step||!!g.result||!g.moves.length||a.undos>=a.limit||a.side===-1&&g.moves.length===1)+tool('hint','Gợi ý',!!g.result)
-  $('tools').innerHTML=`<div class="tools">${controls}${tool('history','Biên bản')}${tool('resign','Xin thua',!!g.result)}${online?'':tool('new','Ván mới')}</div>`
+  $('tools').innerHTML=`<div class="tools">${controls}${tool('history','Biên bản',!opt.moveLabels)}${tool('resign','Xin thua',!!g.result)}${online?'':tool('new','Ván mới')}</div>`
   if(online){onlineOptions();a.chat.badge()}
   if(g.result)$('extra').innerHTML=`<div class="actions">${button('result','Xem kết quả','primary')}</div>`
  }
@@ -368,7 +421,7 @@ function tap(t){
  const m={f,t}
  if(step?.puzzle)return a.floor?solveTower(m):tryPuzzle(m)
  if(teaching&&step.f!=null&&(f!==step.f||t!==step.t)){
-  return feedback('Nước này hợp lệ nhưng chưa đạt mục tiêu. Hãy thử '+notation(g.b,step)+' để đến đúng điểm sáng.')
+  return feedback(()=>'Nước này hợp lệ nhưng chưa đạt mục tiêu. Hãy thử '+describe(g.b,step)+' để đến đúng điểm sáng.')
  }
  if(teaching&&step.f==null)return feedback('Đây là bước quan sát. Chọn Tiếp để sang phần thực hành.')
  if(a.online){connection.send('move',m);return}
@@ -380,7 +433,7 @@ function tryPuzzle(m){
  if(!line){
   a.helps++
   const next=after(g.b,m),escape=legal(next,-1)[0]
-  return feedback(!check(next,-1)?'Tướng Đen chưa bị chiếu. Hãy tìm nước tấn công trực tiếp.':!escape?'Thử lại.':'Đen có thể đáp '+notation(next,escape)+'. Hãy khóa hết đường thoát trong số nước yêu cầu.')
+  return feedback(()=>!check(next,-1)?'Tướng Đen chưa bị chiếu. Hãy tìm nước tấn công trực tiếp.':!escape?'Thử lại.':'Đen có thể đáp '+describe(next,escape)+'. Hãy khóa hết đường thoát trong số nước yêu cầu.')
  }
  if(!line.length)return applyMove(m)
  a.busy=true;play(g,m);a.selected=a.hint=null;render(g.moves.at(-1));feedback('Đúng hướng! Hãy xem Đen đáp lại.')
@@ -396,7 +449,7 @@ function applyMove(m){
  a.worker?.terminate();a.worker=null
  a.selected=a.hint=null
  if(teaching)a.done=true
- feedback(teaching?'Chính xác! '+g.moves.at(-1).text+'. '+(g.result?.why||'Bạn đã hoàn thành bước này.'):'')
+ feedback(teaching?()=>'Chính xác! '+(opt.moveLabels?moveNames(g,lang()).at(-1)+'. ':'')+(g.result?.why||'Bạn đã hoàn thành bước này.'):'')
  render(g.moves.at(-1))
  if(!teaching)nextTurn()
 }
@@ -445,7 +498,7 @@ function think(hint=false){
   if(g.result||count!==g.moves.length)return
   if(hint){
    a.hint=m;paint()
-   feedback((a.trial?warning(g):'')+'Gợi ý · '+notation(g.b,m)+'.')
+   feedback(()=>(a.trial?warning(g):'')+'Gợi ý · '+describe(g.b,m)+'.')
   }else later(()=>{
    if(g.moves.length!==count||g.b!==position||g.result)return
    a.busy=false;applyMove(m)
@@ -472,7 +525,7 @@ function hint(){
    feedback('Hãy dùng '+names[g.b[m.f]]+' được khoanh sáng. '+step.idea)
   }else{
    a.focus=null;a.hint=m
-   feedback('Đi '+notation(g.b,m)+'.')
+   feedback(()=>'Đi '+describe(g.b,m)+'.')
   }
   render();return
  }
@@ -481,10 +534,10 @@ function hint(){
   if(step.puzzle||step.f!=null){
    a.helps++;a.hint=step.puzzle?step.line[0]:step;paint()
   }
-  feedback(advice(step));return
+  feedback(()=>advice(step,lang()));return
  }
  if(a.busy||g.result||teaching)return
- if(a.hint)return feedback('Gợi ý · '+notation(g.b,a.hint))
+ if(a.hint)return feedback(()=>'Gợi ý · '+describe(g.b,a.hint))
  if(a.worker)return
  a.helps++
  if(a.floor){
@@ -492,7 +545,7 @@ function hint(){
   if(cue){
    a.hint=cue.move;paint()
    const t=cue.technique
-   feedback((t?t.name+' · '+t.keyIdea:'Chiếu bí')+'. '+notation(g.b,a.hint)+'.')
+   feedback(()=>(t?t.name+' · '+t.keyIdea:'Chiếu bí')+'. '+describe(g.b,a.hint)+'.')
    return
   }
  }
@@ -519,7 +572,8 @@ function restart(){
 }
 function moveHistory(){
  const list=session.g.moves
- const lines=list.map((m,i)=>(i%2?'':'<span>'+(i/2+1)+'.</span>')+'<span>'+m.text+'</span>').join('')
+ const moves=moveNames(session.g,lang())
+ const lines=list.map((m,i)=>(i%2?'':'<span>'+(i/2+1)+'.</span>')+'<span>'+moves[i]+'</span>').join('')
  dialog('Biên bản',lines?'<div class="history">'+lines+'</div>':'<p>Chưa có nước đi.</p>')
  const box=modal.querySelector('.history')
  if(box)box.scrollTop=box.scrollHeight
@@ -594,11 +648,13 @@ const actions={
  settings,sound:changeSound,close:()=>modal.close(),
  save:()=>{
   Object.assign(opt,{sound:$('soundOn').checked,volume:+$('volume').value,vibrate:$('vibrate').checked,
-   labels:$('labels').checked,theme:$('theme').value,skin:$('skin').value,effects:$('effects').value})
+   ...displayOptions(),theme:$('theme').value,skin:$('skin').value,effects:$('effects').value})
   syncAudio()
   document.body.className=document.body.className.replace(/fx-\w+/,'fx-'+opt.effects)
+  modal.onclose=null
   save('options',opt);modal.close();header(document.querySelector('#top h2')?.textContent||'')
-  if(session){paint();paintMiniatures(app,opt.skin)}
+  updateDisplay()
+  if(session)paintMiniatures(app,opt.skin)
  },
  local:()=>configure(true),ai:()=>configure(),
  goLocal:()=>start({kind:'local',rotate:$('rotate').checked}),

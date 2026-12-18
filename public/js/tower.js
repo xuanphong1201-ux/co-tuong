@@ -26,7 +26,7 @@ const won=(b,p)=>!legal(b,-1).length&&check(b,-1)!==p.stalemate
 const cost=p=>values[Math.abs(p)]
 // The authored line uses the engine's defence. Allow equivalent finishes and
 // alternate forced wins, including quiet first moves in two-turn problems.
-export function attempt(g,m,p,line){
+export function attempt(g,m,p,line,lang){
  const b=g.b,next=after(b,m),reply=legal(next,-1)
  if(same(m,line[0]))return {rest:line.slice(1)}
  if(!p.material){
@@ -41,13 +41,13 @@ export function attempt(g,m,p,line){
    }
    if(rest)return {rest:rest.moves}
   }
-  return {error:'Đen còn '+notation(next,defence)+'. '+(p.stalemate?'Hãy khóa cả đường này.':'Hãy chặn lối đỡ đó rồi chiếu bí.')}
+  return {error:'Đen còn '+notation(next,defence,lang)+'. '+(p.stalemate?'Hãy khóa cả đường này.':'Hãy chặn lối đỡ đó rồi chiếu bí.')}
  }
  const net=g.moves.reduce((v,a)=>v-Math.sign(a.taken)*cost(a.taken),0)+cost(b[m.t])
  const counter=reply.find(r=>net-cost(next[r.t])<p.material&&next[r.t]>0)
  if(net>=p.material&&!counter)return {rest:[]}
  if(line.length===1){
-  if(counter)return {error:'Đen có thể ăn lại bằng '+notation(next,counter)+'. Hãy tính cả quân mình sẽ mất.'}
+  if(counter)return {error:'Đen có thể ăn lại bằng '+notation(next,counter,lang)+'. Hãy tính cả quân mình sẽ mất.'}
   return {error:'Chưa ăn đủ quân. Mục tiêu là '+objectives[p.material].toLowerCase()+'.'}
  }
  if(!reply.length)return {error:'Bạn đã thắng ván, nhưng hãy thử lại để luyện cách ăn quân. '+p.idea}
@@ -64,7 +64,7 @@ export function attempt(g,m,p,line){
     if(!answer||answer.score<score)answer={score,moves:[r,q]}
    }
    if(!answer||answer.score<p.material)
-    return {error:'Sau '+notation(next,r)+', bạn không thể ăn đủ quân an toàn ở lượt cuối. '+p.idea}
+    return {error:'Sau '+notation(next,r,lang)+', bạn không thể ăn đủ quân an toàn ở lượt cuối. '+p.idea}
    if(!best||answer.score<best.score)best=answer
   }
   return {rest:best.moves}

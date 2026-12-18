@@ -262,11 +262,11 @@ function inscription(c,p,icons,wood,labels,shade){
  }
  if(!labels)return
  c.beginPath()
- for(const [a,b] of [[-37,13],[37,13],[33,24],[34,30],[24,36],[-24,36],[-34,30],[-33,24]])c.lineTo(a,b)
+ for(const [a,b] of [[-44,10],[44,10],[42,25],[43,36],[32,41],[-32,41],[-43,36],[-42,25]])c.lineTo(a,b)
  c.closePath();c.strokeStyle=shade;c.lineWidth=3;c.stroke()
  c.fillStyle=gradient(c.createLinearGradient(0,12,0,36),'#fffac6','#ffdc84','#efb355');c.fill()
- c.textBaseline='middle';c.font='bold 21px Arial,sans-serif';c.fillStyle='#2b1005'
- c.fillText(names[type],0,25.5,61)
+ c.textBaseline='middle';c.font='bold 29px Arial,sans-serif';c.fillStyle='#2b1005'
+ c.fillText(names[type],0,26,80)
 }
 function token(scale,p,skin,labels,rotate){
  // Keep the 116-square sprite and (58,55) origin shared by the capture shards.
@@ -293,7 +293,7 @@ function token(scale,p,skin,labels,rotate){
  c.save()
  if(rotate&&p<0)c.rotate(Math.PI)
  trim(c,type,wood?(red?'#b82c17':'#483221'):gold,wood?'#ffdc8c':shade)
- inscription(c,p,skin==='icons',wood,labels,shade)
+ inscription(c,p,skin==='icons'&&labels,wood,labels,shade)
  c.restore()
  // Reflections stay fixed to the light source even for face-to-face play.
  c.beginPath();c.arc(0,0,38.6,3.33,5.38);c.quadraticCurveTo(-23,-14,-38,-7)
@@ -326,6 +326,60 @@ export function paintMiniatures(root,skin,labels=false){
  }
 }
 
+const movement=[
+ '',
+ 'Đi ngang hoặc dọc một bước trong cung. Hai Tướng không được nhìn thẳng nhau.',
+ 'Đi chéo một bước trong cung.',
+ 'Đi chéo hai bước, không qua sông. Điểm giữa phải trống.',
+ 'Đi ngang hoặc dọc bao nhiêu bước cũng được nếu đường trống.',
+ 'Đi thẳng như Xe. Khi ăn phải nhảy qua đúng một quân làm ngòi.',
+ 'Đi hình chữ L, một bước thẳng rồi một bước chéo ra xa. Bước thẳng không được bị chặn.',
+ 'Tiến một bước. Qua sông được đi ngang một bước, không được lùi.'
+]
+function pieceHelp(board){
+ const {c,host}=board
+ if(!c.addEventListener)return
+ const tip=document.createElement('div')
+ tip.className='piece-help'
+ tip.setAttribute('role','tooltip')
+ host.append(tip)
+ let timer,hideTimer,active=null,pressed=false
+ function clear(){
+  clearTimeout(timer);clearTimeout(hideTimer)
+  active=null;tip.hidden=true
+ }
+ function arm(e,down){
+  const i=board.hit(e),p=board.state?.b[i]
+  if(!down&&active===i)return
+  clear()
+  if(!p)return
+  active=i
+  timer=setTimeout(()=>{
+   if(board.state?.b[i]!==p)return
+   board.held=down
+   tip.textContent=names[Math.abs(p)]+' '+color(Math.sign(p))+' · '+movement[Math.abs(p)]
+   tip.style.top=board.point(i)[1]<H/2?'auto':'3%'
+   tip.style.bottom=board.point(i)[1]<H/2?'3%':'auto'
+   tip.hidden=false
+   if(down)hideTimer=setTimeout(clear,4000)
+  },down?520:380)
+ }
+ clear()
+ c.addEventListener('pointerdown',e=>{
+  pressed=true;board.held=false
+  arm(e,true)
+ })
+ c.addEventListener('pointermove',e=>{
+  if(pressed){if(active!==board.hit(e))clear()}
+  else if(e.pointerType==='mouse')arm(e,false)
+ })
+ c.addEventListener('pointerup',()=>{pressed=false;if(!board.held)clear()})
+ c.addEventListener('pointercancel',()=>{pressed=false;clear()})
+ c.addEventListener('pointerleave',()=>{if(!board.held)clear()})
+ c.addEventListener('contextmenu',e=>e.preventDefault())
+ return clear
+}
+
 let paperCache
 export class Board{
  constructor(host,opt,onTap,flip=false,rotate=false){
@@ -334,11 +388,11 @@ export class Board{
   this.host=host
   this.marks=host.children[2]
   this.ctx=this.c.getContext('2d')
+  this.hideHelp=pieceHelp(this)
   this.c.onclick=e=>{
-   const r=this.c.getBoundingClientRect()
-   const col=Math.floor(((e.clientX-r.left)*W/r.width-20)/100)
-   const row=Math.floor(((e.clientY-r.top)*H/r.height-20)/100)
-   if(col>=0&&col<9&&row>=0&&row<10){this.cursor=null;onTap(this.index(col+row*9))}
+   if(this.held){this.held=false;return}
+   const i=this.hit(e)
+   if(i!=null){this.cursor=null;onTap(i)}
   }
   this.c.onkeydown=e=>{
    const d={ArrowLeft:-1,ArrowRight:1,ArrowUp:-9,ArrowDown:9}[e.key]
@@ -360,7 +414,14 @@ export class Board{
    this.observer.observe(host)
   }
  }
+ hit(e){
+  const r=this.c.getBoundingClientRect()
+  const col=Math.floor(((e.clientX-r.left)*W/r.width-20)/100)
+  const row=Math.floor(((e.clientY-r.top)*H/r.height-20)/100)
+  return col>=0&&col<9&&row>=0&&row<10?this.index(col+row*9):null
+ }
  destroy(){
+  this.hideHelp?.()
   this.observer?.disconnect()
   window.removeEventListener?.('resize',this.resize)
   reduced.removeEventListener?.('change',this.refresh)
@@ -382,22 +443,19 @@ export class Board{
    }
   }
   const {theme,labels,skin}=this.opt
-  const compact=labels&&this.c.clientWidth*92/W<40
-  const key=[width,theme,skin,labels,compact,this.rotate].join('/')
+  const key=[width,theme,skin,labels,this.rotate].join('/')
   if(this.assets?.key===key)return
   if(paperCache?.width!==width||paperCache.theme!==theme){
    paperCache={width,theme,paper:surface(scale,theme==='jade')}
   }
-  const pieces={},selected={}
-  for(let p=-7;p<=7;p++)if(p){
-   pieces[p]=sprite(116*scale,p,skin,labels&&!compact,this.rotate)
-   selected[p]=compact?sprite(116*scale,p,skin,true,this.rotate):pieces[p]
-  }
-  this.assets={key,pieces,selected,paper:paperCache.paper}
+  const pieces={}
+  for(let p=-7;p<=7;p++)if(p)pieces[p]=sprite(116*scale,p,skin,labels,this.rotate)
+  this.assets={key,pieces,selected:pieces,paper:paperCache.paper}
  }
  show(state,move){
   const level=reduced.matches?'off':this.opt.effects
   const changed=this.state?.b!==state.b
+  if(changed)this.hideHelp?.()
   const trail=level==='full'?this.flight?.trail:null
   if(move||changed||level!==this.level)this.stopFlight?.(!!move||!changed)
   this.state=state

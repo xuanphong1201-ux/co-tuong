@@ -7,27 +7,29 @@ import {techniques} from '../public/js/techniques.js'
 import {game,play} from '../public/js/rules.js'
 
 // Kiểm tra bản dùng file:// mà không cần thư viện DOM hoặc máy chủ.
-function client(progress){
+function client(progress,options){
  const elements={},events={},store=new Map(),timers=[],paths=[]
+ if(options)store.set('ky.options',JSON.stringify(options))
  if(progress)store.set('ky.progress',JSON.stringify(progress))
- const pen=new Proxy({},{get:()=>()=>pen})
- const canvas=()=>({getContext:()=>pen,getBoundingClientRect:()=>({left:0,top:0,width:9,height:10})})
+ const painted=new Set()
+ const pen=new Proxy({fillText:text=>painted.add(text)},{get:(obj,key)=>obj[key]||(()=>pen)})
+ const canvas=()=>({clientWidth:300,events:{},addEventListener(k,fn){this.events[k]=fn},getContext:()=>pen,getBoundingClientRect:()=>({left:0,top:0,width:9,height:10})})
  function element(id){
-  return elements[id]??={innerHTML:'',textContent:'',showModal(){this.open=true},close(){this.open=false},
-   firstChild:canvas(),lastChild:canvas(),children:[],querySelectorAll:()=>[],scrollIntoView(){}}
+  return elements[id]??={innerHTML:'',textContent:'',showModal(){this.open=true},close(){this.open=false;this.onclose?.()},
+   firstChild:canvas(),lastChild:canvas(),children:[],append(el){this.tip=el},querySelectorAll:()=>[],scrollIntoView(){}}
  }
  const env={
-  document:{body:{},getElementById:element,addEventListener:(k,v)=>events[k]=v,createElement:canvas,querySelector:()=>element('query')},
+  document:{body:{},getElementById:element,addEventListener:(k,v)=>events[k]=v,createElement:tag=>tag==='canvas'?canvas():{style:{},setAttribute(){}},querySelector:()=>element('query')},
   localStorage:{getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)},
   location:{protocol:'file:',search:''},URLSearchParams,matchMedia:()=>({matches:true}),performance,
   Path2D:class{constructor(path){paths.push(path)}},
-  clearTimeout(){},setTimeout:fn=>timers.push(fn),requestAnimationFrame(){},scrollTo(){}
+  clearTimeout(id){if(id)timers[id-1]=()=>{}},setTimeout:fn=>timers.push(fn),requestAnimationFrame(){},scrollTo(){}
  }
  env.window=env
  runInNewContext(readFileSync('public/offline.js','utf8'),env)
  return {env,element,store,paths,click:id=>events.click({target:{closest:()=>({dataset:{action:id}})}}),
   tap:i=>element('board').firstChild.onclick({clientX:i%9+.5,clientY:Math.floor(i/9)+.5}),
-  flush:()=>{while(timers.length)timers.shift()()}}
+  painted,fire:()=>timers.shift()(),flush:()=>{while(timers.length)timers.shift()()}}
 }
 test('Tệp cục bộ, hai người, biên bản, hối cờ và thông báo máy chủ',()=>{
  const {click,element,tap}=client()
@@ -39,6 +41,22 @@ test('Tệp cục bộ, hai người, biên bản, hối cờ và thông báo m�
  click('undo')
  assert.match(element('last').innerHTML,/Chạm quân/)
 })
+test('Bản trực tuyến lưu biên bản đầu ván, hối và kết thúc riêng với ván mới',()=>{
+ const {env,click,tap,store}=client()
+ env.location.protocol='http:'
+ click('local');click('goLocal')
+ tap(70);tap(67)
+ const moves=key=>JSON.parse(store.get('ky.'+key))?.moves
+ assert.deepEqual(moves('currentGame'),[{f:70,t:67}])
+ click('undo')
+ assert.deepEqual(moves('currentGame'),[])
+ tap(70);tap(67)
+ click('giveUp')
+ assert.equal(moves('currentGame'),undefined)
+ click('restart')
+ assert.deepEqual(moves('lastGame'),[{f:70,t:67}])
+ assert.deepEqual(moves('currentGame'),[])
+})
 test('Chat trực tuyến hiển thị văn bản, đếm tin mới, giữ lịch sử và tắt tin đối thủ',()=>{
  const {env,element,click,flush}=client(),events={},sent=[]
  env.location.protocol='http:'
@@ -49,7 +67,7 @@ test('Chat trực tuyến hiển thị văn bản, đếm tin mới, giữ lịc
   append(child){this.children.push(child)},
   replaceChildren(...items){this.children=items}
  }
- env.document.createElement=tag=>tag==='canvas'?canvas():{...methods,children:[]}
+ env.document.createElement=tag=>tag==='canvas'?canvas('canvas'):{...methods,children:[],style:{}}
  for(const id of ['seat-1','chatLog','chatText','phrases'])Object.assign(element(id),methods)
  click('queue')
  events.state({id:'A',ready:true,side:1,g:game(),time:[600000,600000],again:[]})
@@ -243,4 +261,65 @@ test('Dừng minh họa và thắng Boss bằng ván thật với máy ngoại t
  tap(t);tap(5);flush()
  assert.match(element('modal').innerHTML,/CHIẾN THẮNG/)
  assert.equal(JSON.parse(store.get('ky.progress')).stars[14],3)
+})
+
+test('Đổi ký hiệu trực tiếp, hủy, lưu và mở lại ván trên thiết bị nhỏ',()=>{
+ const {click,tap,element,store}=client()
+ click('local');click('goLocal');tap(70);tap(67)
+ click('settings')
+ assert.match(element('modal').innerHTML,/Hiển thị tên/)
+ element('labels').checked=false
+ element('moveLabels').checked=true
+ element('language').value='zh'
+ element('language').onchange()
+ assert.match(element('last').innerHTML,/炮二平五/)
+ click('close')
+ assert.match(element('last').innerHTML,/Pháo 2 bình 5/)
+ assert.ok(!store.has('ky.options'))
+ click('settings')
+ element('language').value='wxf'
+ element('language').onchange()
+ assert.match(element('last').innerHTML,/C2\.5/)
+ element('moveLabels').checked=false
+ element('moveLabels').onchange()
+ assert.equal(element('last').hidden,true)
+ assert.equal(element('last').innerHTML,'')
+ click('save')
+ const saved=JSON.parse(store.get('ky.options'))
+ assert.equal(saved.language,'wxf')
+ assert.equal(saved.labels,false)
+ assert.equal(saved.moveLabels,false)
+ const again=client(null,saved)
+ again.click('local');again.click('goLocal');again.tap(70);again.tap(67)
+ assert.equal(again.element('last').hidden,true)
+ again.click('settings')
+ assert.match(again.element('modal').innerHTML,/value="wxf" selected/)
+ assert.doesNotMatch(again.element('modal').innerHTML,/id="(moveLabels|labels)" checked/)
+})
+test('Minh họa tháp áp dụng ký hiệu đã lưu và ẩn ký hiệu',()=>{
+ for(const moveLabels of [true,false]){
+  const {click,element}=client(null,{moveLabels,language:'wxf'})
+  click('tower');click('climb-0')
+  assert.equal(/[KAERCHP][1-9+-][.+-][1-9]/.test(element('feedback').textContent),moveLabels)
+  assert.equal(element('last').hidden,!moveLabels)
+ }
+})
+
+test('Bàn nhỏ hiển thị đủ tên quân, nhấn giữ xem cách đi mà không chọn quân',()=>{
+ for(const labels of [true,false]){
+  const {click,painted,element,fire}=client(null,{labels,skin:'bloodstone'})
+  click('local');click('goLocal')
+  for(const name of ['Xe','Mã','Pháo','Tốt','Sĩ','Tượng','Tướng'])assert.equal(painted.has(name),labels)
+  assert.ok(painted.has('炮'))
+  const board=element('board'),c=board.firstChild
+  const e={clientX:7.5,clientY:7.5,pointerType:'touch'}
+  c.events.pointerdown(e)
+  fire()
+  assert.equal(board.tip.hidden,false)
+  assert.match(board.tip.textContent,/Pháo Đỏ.*ngòi/)
+  c.events.pointerup(e)
+  c.onclick(e)
+  c.onclick({clientX:4.5,clientY:7.5})
+  assert.doesNotMatch(element('last').innerHTML,/Pháo 2 bình 5/)
+ }
 })

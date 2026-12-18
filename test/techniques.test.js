@@ -4,6 +4,7 @@ import {game,play,legal,after,check,notation,x,y} from '../public/js/rules.js'
 import {search,values} from '../public/js/engine.js'
 import {techniques,fromFen} from '../public/js/techniques.js'
 import {attempt,bossHint,floors} from '../public/js/tower.js'
+import {forces,guaranteed,verify} from '../admin/verify.js'
 
 function position({fen,sideToMove}){
  const b=fromFen(fen)
@@ -29,28 +30,7 @@ function position({fen,sideToMove}){
  return game(b,sideToMove)
 }
 
-// Count Red turns. Include quiet moves and every legal interposition or escape.
-function forces(b,m,left,stalemate){
- const next=after(b,m),replies=legal(next,-1)
- if(!replies.length)return check(next,-1)!==stalemate
- if(left<=1)return false
- return replies.every(r=>{
-  const child=after(next,r)
-  return legal(child,1).some(a=>forces(child,a,left-1,stalemate))
- })
-}
 const cost=p=>values[Math.abs(p)]
-// Material gained through the last Red turn, less Black's best immediate capture.
-function guaranteed(b,m,left){
- const next=after(b,m),gain=cost(b[m.t])
- if(left===1)return gain-Math.max(0,...legal(next,-1,-1,true).map(r=>cost(next[r.t])))
- const replies=legal(next,-1)
- if(!replies.length)return -Infinity
- return gain+Math.min(...replies.map(r=>{
-  const child=after(next,r)
-  return Math.max(...legal(child,1).map(a=>guaranteed(child,a,left-1)))-cost(next[r.t])
- }))
-}
 
 test('40 tầng, 80 thế riêng biệt, 8 trận Boss',()=>{
  assert.equal(techniques.length,40)
@@ -79,6 +59,7 @@ for(const t of techniques)test(t.n+' · '+t.name,ctx=>{
   }
  }
  for(const p of t.puzzles){
+  assert.equal(verify(p),'',p.fen)
   const g=position(p),first=p.solution[0]
   assert.equal(p.solution.length,2*p.maxMoves-1)
   if(p.goal==='mate'){

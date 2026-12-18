@@ -80,14 +80,37 @@ export function legal(b,s,only=-1,captures=false){
 export function after(b,{f,t}){
  const next=b.slice();next[t]=next[f];next[f]=0;return next
 }
-export function notation(b,{f,t}){
+export function notation(b,{f,t},lang='vi'){
  const s=Math.sign(b[f]),p=Math.abs(b[f]),file=i=>s===1?9-x(i):x(i)+1
  const line=b.map((q,i)=>q===b[f]&&x(i)===x(f)?i:-1).filter(i=>i>=0)
  if(s===-1)line.reverse()
  const rank=line.indexOf(f)
  const which=line.length===1?file(f):rank===0?'trước':rank===line.length-1?'sau':'giữa '+rank
  const dir=(y(f)-y(t))*s
- return names[p]+' '+which+' '+(!dir?'bình':dir>0?'tiến':'thoái')+' '+(!dir||[2,3,6].includes(p)?file(t):Math.abs(dir))
+ const target=!dir||[2,3,6].includes(p)?file(t):Math.abs(dir)
+ if(lang==='off')return names[p]
+ const single=line.length===1,front=rank===0,rear=rank===line.length-1
+ if(lang==='zh'){
+  const digits='〇一二三四五六七八九',symbol=(s>0?' 帥仕相車炮馬兵':' 將士象車砲馬卒')[p]
+  const order=front?'前':rear?'後':line.length===3?'中':digits[rank+1]
+  return (single?symbol+digits[file(f)]:order+symbol)+(!dir?'平':dir>0?'進':'退')+digits[target]
+ }
+ if(lang==='wxf'){
+  const symbol=' KAERCHP'[p]
+  const source=single?symbol+file(f):p===7&&line.length>2?String(rank+1)+file(f):symbol+(front?'+':'-')
+  return source+(!dir?'.':dir>0?'+':'-')+target
+ }
+ return names[p]+' '+which+' '+(!dir?'bình':dir>0?'tiến':'thoái')+' '+target
+}
+// Reconstruct the file order at each turn, including pieces captured later.
+export function moveNames(g,lang){
+ const b=g.b.slice(),list=[]
+ for(let i=g.moves.length-1;i>=0;i--){
+  const m=g.moves[i]
+  b[m.f]=m.p;b[m.t]=m.taken
+  list[i]=notation(b,m,lang)
+ }
+ return list
 }
 export const key=(b,s)=>s+':'+b.join(',')
 export function game(b=initial(),s=1){

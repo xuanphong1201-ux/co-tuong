@@ -39,3 +39,17 @@ test('Ký pháp, lặp thế và hối cờ',()=>{
  assert.equal(g.result.win,0);undo(g);assert.equal(g.result,null)
  g.quiet=119;play(g,{f:0,t:1});assert.equal(g.result.why,'60 nước không ăn quân')
 })
+
+test('Ký hiệu Việt, Hán, WXF theo hướng đi của cả hai bên',()=>{
+ for(const [b,f,t,vi,zh,wxf] of [
+  [position({70:4}),70,43,'Xe 2 tiến 3','車二進三','R2+3'],
+  [initial(),70,67,'Pháo 2 bình 5','炮二平五','C2.5'],
+  [initial(),1,20,'Mã 2 tiến 3','馬二進三','H2+3'],
+  [initial(),83,67,'Tượng 7 tiến 5','相七進五','E7+5'],
+  [initial(),3,13,'Sĩ 4 tiến 5','士四進五','A4+5'],
+  [initial(),85,76,'Tướng 5 tiến 1','帥五進一','K5+1'],
+  [initial(),27,36,'Tốt 1 tiến 1','卒一進一','P1+1'],
+  [position({20:-6}),20,1,'Mã 3 thoái 2','馬三退二','H3-2'],
+  [position({45:4,72:4}),45,46,'Xe trước bình 8','前車平八','R+.8']
+ ])assert.deepEqual(['vi','zh','wxf'].map(lang=>notation(b,{f,t},lang)),[vi,zh,wxf])
+})
