@@ -1,11 +1,46 @@
-const read=key=>localStorage.getItem('ky.live.'+key)==='1'
-function save(key,on){
- try{localStorage.setItem('ky.live.'+key,on?'1':'0')}catch{}
+import {drawArrows} from './arrows.js'
+
+function enabledHere(){
+ try{return localStorage.getItem('ky.live.open')!=='0'}catch{return true}
+}
+
+// Keep the portrait inside the strip reserved alongside (or above) the board.
+// Pointer capture lets a drag finish beyond it without intercepting board input.
+function dock(avatar,rail,bubble,scroll){
+ let drag,moved=false
+ avatar.onpointerdown=e=>{
+  if(!e.isPrimary||e.button!==0)return
+  avatar.setPointerCapture(e.pointerId)
+  drag={x:e.clientX,y:e.clientY,box:rail.getBoundingClientRect()}
+  moved=false
+ }
+ avatar.onpointermove=e=>{
+  if(!drag||!e.isPrimary)return
+  if(!moved&&Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<5)return
+  moved=true
+  const {left,top,width,height}=drag.box,size=avatar.offsetWidth
+  const x=Math.max(0,Math.min(width-size,e.clientX-left-size/2))
+  const y=Math.max(0,Math.min(height-size,e.clientY-top-size/2))
+  avatar.style.left=x+'px'
+  rail.style.setProperty('--dock-y',100*y/Math.max(1,height-size)+'%')
+  rail.dataset.edge=x+size/2>width/2?'right':'left'
+ }
+ avatar.onpointerup=avatar.onpointercancel=avatar.onlostpointercapture=()=>{
+  drag=null
+  avatar.style.left=''
+ }
+ avatar.onclick=e=>{
+  if(moved&&e.detail)return
+  bubble.hidden=!bubble.hidden
+  avatar.setAttribute('aria-expanded',String(!bubble.hidden))
+  scroll()
+ }
 }
 
 export function mount(surface,onLoadError){
- const {host,toolbar,preview}=surface
- let enabled=read('open'),position,worker,timer,selected
+ const {canvas,toolbar,point}=surface,board=canvas.parentElement
+ let enabled=enabledHere(),position,worker,timer,flash,selection=null,recent,hidden
+ let choices=[],history=[],messages=[],gradedAt=-1
  const css=document.createElement('link')
  css.rel='stylesheet'
  css.href='/admin/live.css'
@@ -18,128 +53,184 @@ export function mount(surface,onLoadError){
  toggle.textContent='✦'
  surface.onHeader=()=>toolbar.append(toggle)
  surface.onHeader()
- const panel=document.createElement('details')
- panel.id='live'
- panel.open=!read('compact')
- panel.innerHTML=`<summary>Thầy kèm <span></span></summary>
-  <div class="live-body">
-   <label><input type="checkbox">Ẩn gợi ý đến khi bấm</label>
-   <div role="status"></div>
-   <button class="live-reveal">Xem gợi ý</button>
-   <div class="live-cases"></div>
+
+ const svg=document.createElementNS('http://www.w3.org/2000/svg','svg')
+ svg.setAttribute('viewBox','0 0 940 1040')
+ svg.setAttribute('class','live-arrows')
+ svg.setAttribute('aria-hidden','true')
+ svg.style.pointerEvents='none'
+ const tag=document.createElement('span')
+ tag.className='live-tag'
+ tag.hidden=true
+ board.append(svg,tag)
+ const rail=document.createElement('aside')
+ rail.id='live'
+ rail.innerHTML=`<button class="live-avatar" aria-label="Thu gọn hoặc mở lời khuyên" aria-controls="live-chat" aria-expanded="true"></button>
+  <div id="live-chat">
+   <div class="live-heading"><strong>Thầy kèm</strong><span role="status"></span></div>
+   <p class="live-warning" role="alert"></p>
+   <div class="live-log" tabindex="0" aria-label="Lời khuyên gần đây">
+    <div class="live-history"></div>
+    <div class="live-current" aria-live="polite"></div>
+    <div class="live-cases"></div>
+   </div>
   </div>`
- host.prepend(panel)
- const find=q=>panel.querySelector(q)
- const title=find('span'),hidden=find('input'),info=find('[role=status]')
- const reveal=find('.live-reveal'),cases=find('.live-cases'),body=find('.live-body')
- hidden.checked=read('hide')
- function clearPreview(){
-  if(!selected)return
-  selected.setAttribute('aria-pressed','false')
-  selected=null
-  preview(null)
+ board.parentElement.before(rail)
+ const find=q=>rail.querySelector(q),avatar=find('.live-avatar')
+ const status=find('[role=status]'),warning=find('.live-warning'),log=find('.live-log')
+ const past=find('.live-history'),current=find('.live-current'),cases=find('.live-cases')
+ function scroll(){
+  // Keep the best move in view, even when the three replies need scrolling.
+  const overflow=log.scrollHeight-log.clientHeight
+  const start=past.offsetHeight+(past.offsetHeight?4:0)
+  log.scrollTop=overflow<=start+12?start:Math.min(overflow,start+current.offsetHeight)
  }
- panel.ontoggle=()=>{
-  save('compact',!panel.open)
-  if(!panel.open)clearPreview()
+ dock(avatar,rail,find('#live-chat'),scroll)
+ const resize=new ResizeObserver(scroll)
+ resize.observe(log)
+
+ function draw(){
+  tag.hidden=hidden||!recent||selection!=null
+  if(hidden)svg.replaceChildren()
+  else drawArrows(svg,point,choices,selection,recent)
  }
- function conceal(){
-  clearPreview()
-  cases.hidden=hidden.checked
-  reveal.hidden=!hidden.checked||!cases.childElementCount
+ function hide(){
+  hidden=true
+  if(selection!=null)cases.children[selection].setAttribute('aria-pressed','false')
+  selection=null
+  draw()
  }
- hidden.onchange=()=>{save('hide',hidden.checked);conceal()}
- reveal.onclick=()=>{reveal.hidden=true;cases.hidden=false;cases.firstChild?.focus({preventScroll:true})}
+ function press(e){
+  if(!enabled||!position||!e.isPrimary)return
+  const {g,mySide}=position
+  if(g.s===mySide&&g.b[surface.hit(e)]*mySide>0)hide()
+ }
+ canvas.addEventListener('pointerdown',press,{passive:true})
+ surface.onSelect=hide
  function stop(){
   clearTimeout(timer)
   worker?.terminate()
   worker=null
+  status.className=''
  }
- function show({rating,opponent,warnings,cases:choices}){
-  if(rating){
-   title.textContent+=' · '+rating.label
-   const row=document.createElement('details')
-   row.open=!choices
-   const label=position.kind==='local'?'Nước vừa đi':'Nước của bạn'
-   row.innerHTML='<summary>'+rating.label+' · '+label+'</summary>'+rating.detail
-   info.append(row)
-  }
-  if(opponent){
-   const p=document.createElement('p')
-   p.textContent=opponent
-   info.append(p)
-  }
-  if(warnings.length){
-   const p=document.createElement('p')
-   p.className='live-warning'
-   p.textContent=warnings.join(' ')
-   info.append(p)
-  }
-  for(const [i,c] of (choices||[]).entries()){
-   const button=document.createElement('button')
-   button.setAttribute('aria-pressed','false')
-   button.innerHTML=`<strong>Trường hợp ${i+1}</strong> · ${c.evaluation} · ${c.risk}<br>${c.why}<small>${c.continuation}</small>`
-   button.onclick=()=>{
-    const same=selected===button
-    clearPreview()
-    if(same)return
-    selected=button
-    button.setAttribute('aria-pressed','true')
-    preview(c.move)
-    body.scrollTop+=button.getBoundingClientRect().top-body.getBoundingClientRect().top
+ function message(parent,text,cls){
+  const p=document.createElement('p')
+  p.className=cls
+  p.textContent=text
+  parent.append(p)
+ }
+ function suggest(next){
+  choices=next
+  cases.replaceChildren()
+  for(const [i,c] of choices.entries()){
+   const btn=document.createElement('button')
+   btn.setAttribute('aria-pressed','false')
+   const name=document.createElement('strong'),extra=document.createElement('span'),detail=document.createElement('small')
+   name.textContent='①②③'[i]+' '+c.name
+   const lead=c.why.split(/, | · /)[0]
+   extra.textContent=c.why.slice(lead.length)+' ('+c.risk+')'
+   detail.textContent=c.continuation?'Tiếp theo · '+c.continuation:''
+   btn.append(name,': '+lead,extra,detail)
+   btn.onclick=()=>{
+    if(surface.selected!=null)return
+    // Freeze a tapped line so a later search depth cannot swap it mid-preview.
+    selection=selection===i?null:i
+    hidden=false
+    for(const [j,b] of [...cases.children].entries())b.setAttribute('aria-pressed',String(selection===j))
+    draw()
+    const r=btn.getBoundingClientRect(),box=log.getBoundingClientRect()
+    if(r.bottom>box.bottom)log.scrollTop+=r.bottom-box.bottom
+    else if(r.top<box.top)log.scrollTop-=box.top-r.top
    }
-   cases.append(button)
+   cases.append(btn)
   }
-  conceal()
+  draw()
  }
  function update(next){
+  const {g,mySide,kind}=next,count=g.moves.length,last=g.moves.at(-1)
+  const previous=position?.g.moves.length
+  const advanced=previous==null||count>previous
+  if(advanced&&previous!=null){
+   history=history.concat(messages,warning.textContent,choices.map((c,i)=>'①②③'[i]+' '+c.name+' · '+c.why)).filter(Boolean).slice(-6)
+  }else if(!advanced){
+   history=[]
+   gradedAt=-1
+  }
   position=next
   stop()
-  clearPreview()
-  cases.replaceChildren()
-  info.replaceChildren()
-  reveal.hidden=true
-  panel.hidden=!enabled
-  toggle.setAttribute('aria-expanded',String(enabled))
+  clearTimeout(flash)
+  choices=[];messages=[];recent=null;selection=null
+  hidden=!enabled||surface.selected!=null
+  draw()
+  rail.hidden=!enabled
+  toggle.setAttribute('aria-pressed',String(enabled))
   if(!enabled)return
-  const {g,mySide,kind}=position
   const mine=g.s===mySide&&!g.result
-  title.textContent=g.result?.why||(kind==='local'?'Lượt '+(g.s===1?'Đỏ':'Đen'):mine?'Đến lượt bạn':'Lượt đối thủ')
-  body.scrollTop=0
-  info.textContent='Đang xem thế cờ…'
-  function fail(){
+  const title=g.result?.why||(kind==='local'?'Lượt '+(mySide===1?'Đỏ':'Đen'):mine?'Đến lượt bạn':'Lượt đối thủ')
+  const gradeIndex=kind==='local'||g.s!==mySide?count:count-1
+  past.replaceChildren()
+  for(const text of history)message(past,text,'')
+  cases.replaceChildren()
+  current.replaceChildren()
+  warning.textContent=''
+  status.textContent=mine?'Thầy đang suy nghĩ…':title
+  status.className=mine?'live-thinking':''
+  scroll()
+  if(!mine&&!last)return
+  function finish(){
    stop()
-   info.textContent='Chưa thể phân tích thế cờ.'
+   status.textContent=mine&&!choices.length?'Chưa thể phân tích thế cờ.':title
+  }
+  function show(data){
+   if(data.done)return finish()
+   if(data.opponent){
+    messages.push(data.opponent)
+    message(current,data.opponent,'live-opponent')
+    if(advanced&&mine){
+     recent={move:last}
+     tag.textContent=data.label
+     draw()
+     flash=setTimeout(()=>{recent=null;draw()},2000)
+    }
+   }
+   if(data.rating){
+    gradedAt=gradeIndex
+    messages.push(data.rating)
+    message(current,data.rating,'live-rating')
+   }
+   if(data.warnings)warning.textContent=data.warnings.join(' ')
+   if(data.cases&&mine){
+    if(selection!=null||cases.matches(':focus-within, :active'))return
+    const first=!choices.length
+    suggest(data.cases)
+    if(!first)return
+   }
+   scroll()
   }
   try{
    const job=worker=new Worker('/admin/worker.js',{type:'module'})
-   job.onmessage=({data})=>{
-    if(worker!==job)return
-    stop()
-    info.replaceChildren()
-    show(data)
-   }
+   job.onmessage=({data})=>{if(worker===job)show(data)}
    job.onerror=()=>{
     if(worker!==job)return
-    fail()
+    finish()
     onLoadError?.()
    }
-   job.postMessage({task:'live',...position})
-   timer=setTimeout(fail,2200)
-  }catch{fail()}
+   job.postMessage({task:'live',...position,graded:gradedAt===gradeIndex})
+   timer=setTimeout(finish,2600)
+  }catch{finish()}
  }
  toggle.onclick=()=>{
   enabled=!enabled
-  save('open',enabled)
+  try{localStorage.setItem('ky.live.open',enabled?'1':'0')}catch{}
   update(position)
  }
  function destroy(){
   stop()
-  clearPreview()
-  surface.onHeader=null
-  toggle.remove()
-  panel.remove()
-  css.remove()
+  clearTimeout(flash)
+  canvas.removeEventListener('pointerdown',press)
+  resize.disconnect()
+  surface.onHeader=surface.onSelect=null
+  for(const el of [toggle,rail,svg,tag,css])el.remove()
  }
  return {update,destroy}
 }

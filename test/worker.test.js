@@ -31,15 +31,26 @@ test('Worker trong ván trực tuyến khôi phục lịch sử, chấm nước 
  play(g,{f:70,t:67})
  play(g,{f:1,t:20})
  play(g,{f:82,t:65})
- const [report]=await run({task:'live',kind:'online',mySide:-1,g:{...g,keys:undefined}},()=>true)
- assert.match(report.opponent,/Đối thủ đi Mã 8 tiến 7 để/)
- assert.match(report.rating.detail,/Bạn đi Mã 2 tiến 3/)
+ const messages=await run({task:'live',kind:'online',mySide:-1,g:{...g,keys:undefined}},m=>m.done)
+ const report=Object.assign({},...messages)
+ assert.match(messages[0].opponent,/Đối thủ vừa đi Mã 8 tiến 7 — /)
+ assert.ok(report.rating)
+ assert.ok(Array.isArray(report.warnings))
+ const steps=messages.filter(m=>m.cases)
+ assert.equal(steps[0].depth,2)
+ assert.ok(steps.every((m,i)=>!i||m.depth>steps[i-1].depth))
+ assert.doesNotMatch(JSON.stringify(messages),/[a-i][0-9]/i)
  assert.equal(report.cases.length,3)
  for(const c of report.cases){
-  assert.ok(play(structuredClone(g),c.move))
-  assert.match(c.continuation,/Nếu đối thủ đáp .+, bạn tiếp /)
-  assert.match(c.risk,/An toàn|Mạo hiểm|Sai lầm/)
-  assert.ok(c.evaluation&&c.why)
+  const preview=structuredClone(g)
+  assert.equal(c.line.length,3)
+  for(const m of c.line){
+   assert.equal(preview.b[m.f],m.p)
+   assert.ok(play(preview,m))
+  }
+  assert.match(c.continuation,/ → /)
+  assert.match(c.risk,/an toàn|mạo hiểm|sai lầm/)
+  assert.ok(c.name&&c.why)
  }
 })
 test('Worker trả biến, chiêu, hướng dẫn và báo cáo', {timeout:10000},async()=>{

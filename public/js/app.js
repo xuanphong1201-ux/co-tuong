@@ -301,6 +301,8 @@ function start(config){
  if(['ai','local','online'].includes(kind)){
   a.surface={
    toolbar:$('top'),host:$('feedback').parentElement,
+   canvas:a.board.c,point:i=>a.board.point(i),hit:e=>a.board.hit(e),
+   get selected(){return a.selected},
    current:()=>({kind,mySide:local?a.g.s:a.side,g:structuredClone(a.g)}),
    preview(move){
     if(session!==a)return
@@ -427,6 +429,7 @@ function tap(t){
  if(step?.demo)return
  if(g.b[t]*g.s>0){
   a.selected=a.selected===t?null:t
+  a.surface?.onSelect?.(a.selected)
   if(opt.sound)sound('tap')
   if(a.selected!=null&&!legal(g.b,g.s,t).length)feedback('Quân này chưa có nước đi an toàn. Hãy chọn quân khác.')
   else if(step?.f!=null&&a.selected!=null&&t!==step.f)feedback('Bài này cần dùng '+names[Math.abs(g.b[step.f])]+'. Hãy tìm vòng vàng.')

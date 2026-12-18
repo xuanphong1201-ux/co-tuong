@@ -1,9 +1,9 @@
-import {after,check,color,key,legal,notation,play,undo} from '../public/js/rules.js'
+import {after,check,color,crossed,key,legal,names,notation,play,undo,x,y} from '../public/js/rules.js'
 import {techniques} from '../public/js/techniques.js'
-import {copyGame,evaluation,risk} from './cases.js'
-import {grade,piece,units} from './position.js'
+import {copyGame,risk} from './cases.js'
+import {cost,grade} from './position.js'
 import {assess,variations} from './search.js'
-import {checkers,idea,mateThreat,patterns,threats} from './tactics.js'
+import {checkers,mateThreat,patterns,threats} from './tactics.js'
 
 // The room sends the current board and reversible moves but omits search keys.
 function restoreKeys(g){
@@ -17,108 +17,169 @@ function restoreKeys(g){
  return keys.reverse()
 }
 
-export function explainMove(b,m,who='Bạn'){
- const cards=patterns(b,m).map(n=>techniques[n-1].name)
- return who+' đi '+notation(b,m)+' để '+idea(b,m)+(cards.length?' (Bí kíp · '+cards.join(', ')+')':'')+'.'
+const file=(i,s)=>s>0?9-x(i):1+x(i)
+function piece(b,i,viewer){
+ const p=b[i],s=Math.sign(p),middle=Math.abs(p)===7&&x(i)===4
+ const who=s===viewer?'của bạn':color(s)
+ return names[Math.abs(p)]+(middle?' giữa ':' ')+who+(middle||Math.abs(p)===1?'':' ở cột '+file(i,s))
+}
+
+// Test the recapture with an enemy on the defended intersection. This respects
+// screens, horse legs and pins, unlike a distance-only test.
+function guards(b,s,f,t){
+ const probe=b.slice()
+ probe[t]=-7*s
+ return legal(probe,s,f,true).some(a=>a.t===t)
+}
+function purpose(b,m,viewer){
+ const {f,t}=m,s=Math.sign(b[f]),type=b[f]*s,n=after(b,m)
+ const reasons=[],before=legal(b,s),now=legal(n,s),reply=legal(n,-s)
+ const target=i=>piece(n,i,viewer)
+ const attacks=now.filter(a=>n[a.t]&&(a.f===t||!before.some(q=>q.f===a.f&&q.t===a.t)))
+  .sort((a,d)=>cost(n[d.t])-cost(n[a.t]))
+ if(!reply.length)return check(n,-s)?'chiếu bí':'khóa nước đi cuối cùng'
+ if(check(n,-s))reasons.push('chiếu Tướng '+(viewer===-s?'của bạn':color(-s)))
+ if(b[t])reasons.push('ăn '+piece(b,t,viewer))
+ if(check(b,s)&&!b[t]){
+  const from=checkers(b,-s)[0]
+  if(type===1)reasons.push('đưa Tướng ra khỏi đường chiếu')
+  else if(b[from]===-6*s)reasons.push('chặn chân '+piece(b,from,viewer))
+  else reasons.push('đỡ chiếu của '+piece(b,from,viewer))
+ }
+ if(attacks.length){
+  const a=attacks[0]
+  const action=a.f!==t?'mở đường cho '+target(a.f)+' bắt ':viewer===-s?'đang nhắm ':'đe dọa ăn '
+  reasons.push(action+target(a.t))
+ }
+ if(reasons.length)return reasons.slice(0,2).join(', ')
+
+ const enemy=legal(b,-s)
+ const escaping=threats(b,-s).find(a=>a.t===f&&(a.hanging||a.cheaper))
+ if(escaping&&!reply.some(a=>a.t===t))return 'tránh đòn bắt của '+piece(b,escaping.f,viewer)
+ for(const a of enemy){
+  if(!n[a.t]||a.t===t||a.t===f||reply.some(q=>q.f===a.f&&q.t===a.t))continue
+  if(b[a.f]===-6*s)return 'chặn chân '+target(a.f)+', cứu '+target(a.t)
+  return 'ngăn '+target(a.f)+' bắt '+target(a.t)
+ }
+ const allies=n.flatMap((p,i)=>p*s>1&&i!==t?[i]:[])
+ const priority=i=>(enemy.some(a=>a.t===i)?2000:0)+(n[i]===7*s&&x(i)===4?250:0)+cost(n[i])
+ const guard=allies.sort((a,d)=>priority(d)-priority(a))
+  .find(i=>guards(n,s,t,i)&&!guards(b,s,f,i))
+ const opened=now.find(a=>a.f!==t&&n[a.f]===4*s&&!before.some(q=>q.f===a.f&&q.t===a.t))
+ if(guard!=null)reasons.push('bảo vệ '+(n[guard]===7*s&&x(guard)===4?'Tốt giữa':target(guard)))
+ if(opened)reasons.push('mở đường cho Xe cột '+file(opened.f,s))
+ if(reasons.length)return reasons.join(', ')
+
+ if(type===7&&!crossed(f,s)&&crossed(t,s))return 'qua sông để Tốt có thể đi ngang'
+ const available=now.filter(a=>a.f===t)
+ const next=available.find(a=>check(after(n,a),-s))
+ if(next)return 'chuẩn bị chiếu bằng '+notation(n,next)
+ const freed=now.find(a=>a.f!==t&&a.t!==f&&!before.some(q=>q.f===a.f&&q.t===a.t))
+ if(freed)return 'mở đường cho '+notation(n,freed)
+ if(type===7&&!crossed(t,s))return 'chuẩn bị đưa Tốt cột '+file(t,s)+' qua sông'
+ const advance=available.sort((a,d)=>Math.abs(x(a.t)-4)-Math.abs(x(d.t)-4)).find(a=>a.t!==f)
+ if(advance)return 'giữ đường '+notation(n,advance)
+ return 'giữ cột '+file(t,s)+' bằng '+names[type]
+}
+
+export function explainMove(b,m,viewer){
+ const ids=patterns(b,m)
+ const card=ids.length?' · '+techniques[ids.at(-1)-1].name:''
+ return purpose(b,m,viewer)+card
 }
 
 export function watchFor(b,side){
- const enemy=-side,lines=[],checks=[],checking=checkers(b,enemy)
- if(checking.length)lines.push('Tướng của bạn đang bị chiếu. Hãy đỡ chiếu trước.')
+ const enemy=-side,lines=[],checking=checkers(b,enemy)
+ const name=i=>piece(b,i,side)
+ if(checking.length)lines.push('Tướng của bạn đang bị chiếu. Đỡ chiếu trước nhé!')
  const attacks=threats(b,enemy)
- const hanging=[...new Set(attacks.filter(a=>a.hanging).map(a=>a.t))]
- if(hanging.length)lines.push(hanging.map(i=>piece(b,i)).join(', ')+' đang bị đe dọa, nếu mất quân bạn không thể ăn lại ngay.')
  for(const f of new Set(attacks.map(a=>a.f))){
-  const targets=attacks.filter(a=>a.f===f).map(a=>piece(b,a.t))
+  const targets=attacks.filter(a=>a.f===f).map(a=>name(a.t))
   if(checking.includes(f))targets.unshift('Tướng')
   if(targets.length>=2){
-   lines.push(piece(b,f)+' đang bắt đôi '+targets.slice(0,2).join(' và ')+'.')
+   lines.push(name(f)+' đang bắt đôi '+targets.slice(0,2).join(' và ')+'.')
    break
   }
  }
+ const loose=attacks.find(a=>a.hanging)
+ if(loose){
+  const victim=name(loose.t).replace(' của bạn','')
+  lines.push('Mất '+victim+', bạn không thể ăn lại!')
+ }
  if(checking.length)return lines
  const moves=legal(b,enemy)
- const mate=mateThreat(b,enemy,moves,performance.now()+100)
+ const mate=mateThreat(b,enemy,moves,performance.now()+75)
  if(mate){
   const when=mate.length===1?'ngay':'trong hai nước'
   lines.unshift('Đối thủ có thể chiếu bí '+when+' bằng '+notation(b,mate[0])+'.')
   return lines
  }
- let fork
- for(const m of moves){
-  const n=after(b,m),givesCheck=check(n,side)
-  if(givesCheck)checks.push(notation(b,m))
-  if(fork)continue
-  const targets=legal(n,enemy,m.t,true).filter(a=>Math.abs(n[a.t])!==7)
-  const victims=targets.map(a=>piece(n,a.t))
-  if(givesCheck&&checkers(n,enemy).includes(m.t))victims.unshift('Tướng')
-  if(victims.length>=2)fork='Coi chừng '+notation(b,m)+' bắt đôi '+victims.slice(0,2).join(' và ')+'.'
- }
- if(fork)lines.push(fork)
- if(checks.length)lines.push('Đối thủ có thể chiếu bằng '+checks.slice(0,2).join(' hoặc ')+'.')
- if(!lines.length&&attacks.length){
-  const {f,t}=attacks[0]
-  lines.push(piece(b,f)+' đang nhắm vào '+piece(b,t)+'. Hãy giữ quân bảo vệ.')
+ if(!lines.length)for(const m of moves){
+  const n=after(b,m)
+  const victims=legal(n,enemy,m.t,true).filter(a=>Math.abs(n[a.t])!==7).map(a=>name(a.t))
+  if(checkers(n,enemy).includes(m.t))victims.unshift('Tướng')
+  if(victims.length>=2){
+   lines.push('Coi chừng '+notation(b,m)+' bắt đôi '+victims.slice(0,2).join(' và ')+'.')
+   break
+  }
  }
  return lines
 }
 
-function previous(g,side,local,end){
- const before=copyGame(g)
- let rating,opponent
- // Also recover the last evaluation when a fast reply interrupted grading.
- for(let i=0;i<(local?1:2)&&before.moves.length;i++){
-  const m=before.moves.at(-1)
-  undo(before)
-  if(before.s!==side&&!local){
-   opponent=explainMove(before.b,m,'Đối thủ')
-   continue
-  }
-  const row=assess(before,m,{end})||assess(before,m,{level:0,end:performance.now()+100})
-  if(!row)continue
-  const {loss,better,response}=row
-  let detail=explainMove(before.b,m,local?color(before.s):'Bạn')
-  if(loss){
-   detail+=loss>49000?' Nước này thay đổi kết quả bắt buộc.':' Mất '+units(loss)+' tốt so với phương án tốt nhất.'
-   if(response)detail+=' Đối thủ có thể đáp '+notation(after(before.b,m),response)+'.'
-   if(better)detail+=' '+explainMove(before.b,better,'Tốt hơn, hãy')
-  }
-  rating={label:grade(loss),detail}
- }
- return {rating,opponent}
+function verdict(g,m,local,end){
+ const row=assess(g,m,{end})||assess(g,m,{level:0,end:performance.now()+60})
+ if(!row)return
+ const {loss,better}=row
+ const label=grade(loss)
+ const advice=loss>40&&better?' — nên đi ① '+notation(g.b,better):'!'
+ return (local?color(g.s)+' · ':'')+label+advice
 }
 
-// Shallow searches can stop before the third ply. Complete just the preview
-// with the same engine, checking for terminal positions after each move.
-function continuation(g,line,end){
- const next=copyGame(g),names=[]
+// Validate each ply and fill missing replies after shallow searches, stopping
+// at a terminal position (including repetition and the quiet-move limit).
+function suggestion(g,v,best,end){
+ const next=copyGame(g),line=[],moves=[]
  for(let i=0;i<3&&!next.result;i++){
-  const m=line[i]||variations(next,1,undefined,'vi',{level:0,end}).next().value?.top[0].line[0]
-  if(!m)break
-  const name=notation(next.b,m)
-  if(!play(next,m))break
-  names.push(name)
+  const m=v.line[i]||variations(next,1,undefined,'vi',{level:0,end}).next().value?.top[0].line[0]
+  if(!m||!play(next,m))break
+  const {f,t,p,text}=next.moves.at(-1)
+  moves.push(text)
+  line.push({f,t,p})
  }
- if(names.length===3)return 'Nếu đối thủ đáp '+names[1]+', bạn tiếp '+names[2]+'.'
- if(names.length===2)return 'Đối thủ có thể đáp '+names[1]+'. '+(next.result?.why||'')
- return next.result?.why||'Chưa tính được nước đáp.'
+ const why=explainMove(g.b,line[0])
+ return {line,name:moves[0],why,risk:risk(g,v,best).toLowerCase(),continuation:moves.slice(1).join(' → ')}
 }
 
-export function liveReport({g,mySide,kind}){
- const start=performance.now()
+export function liveReport({g,mySide,kind,graded},publish=()=>{}){
+ const start=performance.now(),local=kind==='local',report={}
+ const send=part=>{Object.assign(report,part);publish(part)}
  if(!g.keys)g={...g,keys:restoreKeys(g)}
- const report=previous(g,mySide,kind==='local',start+480)
- report.warnings=g.result?[]:watchFor(g.b,mySide)
- if(g.result||mySide!==g.s)return report
- let top
- for(const step of variations(g,3,undefined,'vi',{end:start+1400})){
-  top=step.top
-  if(step.depth>=3)break
+ if(local)mySide=g.s
+ const before=copyGame(g),last=g.moves.at(-1)
+ if(last&&(local||last.p*mySide<0)){
+  undo(before)
+  const why=explainMove(before.b,last,mySide)
+  const who=local?color(-mySide):'Đối thủ'
+  send({opponent:who+' vừa đi '+notation(before.b,last)+' — '+why+'.',label:why.split(/, | · /)[0]})
  }
- top??=variations(g,3,undefined,'vi',{level:0,end:start+1550}).next().value?.top
- report.cases=top?.map(v=>({
-  move:v.line[0],evaluation:evaluation(v,g.s),risk:risk(g,v,top[0]),
-  why:explainMove(g.b,v.line[0]),continuation:continuation(g,v.line,start+1720)
- }))
+ if(!g.result&&mySide===g.s)send({warnings:watchFor(g.b,mySide)})
+ // A rapid reply may have cancelled grading. Recover it once on the next turn.
+ const played=local?last:before.moves.at(-1)
+ if(played&&!graded){
+  if(!local)undo(before)
+  send({rating:verdict(before,played,local,start+340)})
+ }
+ if(g.result||mySide!==g.s)return report
+ let fallback
+ for(const step of variations(g,3,undefined,'vi',{end:start+1350})){
+  fallback=step
+  if(step.depth<2&&!step.top[0].finish)continue
+  send({depth:step.depth,cases:step.top.map(v=>suggestion(g,v,step.top[0],start+1450))})
+  if(step.depth>=5)break
+ }
+ if(!report.cases){
+  const step=fallback||variations(g,3,undefined,'vi',{level:0,end:start+1420}).next().value
+  if(step)send({depth:step.depth,cases:step.top.map(v=>suggestion(g,v,step.top[0],start+1500))})
+ }
  return report
 }

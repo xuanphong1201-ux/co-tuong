@@ -4,9 +4,10 @@ import {variations,review,explainLine,assess,project} from './search.js'
 import {dangers,plans,idea} from './tactics.js'
 import {liveReport} from './live.js'
 
-self.onmessage=({data:{task,g,record,lang,move,lines,n,count,mySide,kind}})=>{
+self.onmessage=({data:{task,g,record,lang,move,lines,n,count,mySide,kind,graded}})=>{
  if(task==='live'){
-  postMessage(liveReport({g,mySide,kind}))
+  liveReport({g,mySide,kind,graded},part=>postMessage(part))
+  postMessage({done:true})
  }else if(task==='verify'){
   const puzzles=techniques.flatMap(t=>t.puzzles.map((p,i)=>({t,p,i})))
   for(const [index,{p,t,i}] of puzzles.entries()){
