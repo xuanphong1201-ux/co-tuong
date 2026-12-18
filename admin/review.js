@@ -82,16 +82,24 @@ export function gameReview(host,jump,language){
   run.textContent='Dừng phân tích'
   worker.onerror=()=>{stop();status.textContent='Không thể duyệt ván. Hãy kiểm tra phiên đăng nhập.'}
   worker.onmessage=({data:r})=>{
-   const i=rows.push(r)-1,btn=document.createElement('button')
-   btn.textContent=label(i)
-   btn.onclick=()=>select(i)
-   list.append(btn)
-   progress.value=rows.length
+   append(r)
    paint()
    if(rows.length===record.moves.length)stop()
   }
   worker.postMessage({task:'review',record})
  }
+ function append(r){
+  const i=rows.push(r)-1,btn=document.createElement('button')
+  btn.textContent=label(i)
+  btn.onclick=()=>select(i)
+  list.append(btn)
+  progress.value=rows.length
+ }
+ function open({record,rows,index}){
+  reset(record)
+  rows.forEach(append)
+  if(rows[index])select(index)
+ }
  reset(null)
- return {reset,stop,redraw}
+ return {reset,stop,redraw,open}
 }

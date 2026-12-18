@@ -57,6 +57,7 @@ export function evaluation(v,s){
  return winner+' +'+units(Math.abs(score))+' tốt'
 }
 export function risk(g,v,best){
+ if(v.bad)return 'Sai lầm'
  const loss=best.score-v.score,m=v.line[0],b=after(g.b,m)
  if(loss>100)return 'Sai lầm'
  const exposed=legal(b,-g.s,-1,true).some(r=>r.t===m.t&&cost(b[r.t])>cost(g.b[m.t])&&

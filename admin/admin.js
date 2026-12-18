@@ -365,5 +365,10 @@ export function mount({root,opt,dialog,card,notice,logout}){
   if(mode===1)paintMiniatures($('palette'),opt.skin,opt.labels)
   refresh()
  }
- return {redraw,destroy(){stop();partner.stop();review.stop();stopVerifier();board.destroy()}}
+ function openReview(data){
+  g=replay({...data.record,moves:[]})
+  change(2)
+  review.open(data)
+ }
+ return {redraw,openReview,destroy(){stop();partner.stop();review.stop();stopVerifier();board.destroy()}}
 }

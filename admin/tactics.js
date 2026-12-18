@@ -109,24 +109,42 @@ export function patterns(b,m){
 }
 
 // Report only forced mates. Every legal defence must still allow mate.
-export function mateThreat(b,s,moves,end=Infinity){
- const finish=(b,m)=>{
-  const n=after(b,m)
-  return check(n,-s)&&!legal(n,-s).length
+export function mateThreat(b,s,moves=legal(b,s),end=Infinity,limit=2){
+ function prove(board,choices,left,checksOnly){
+  const quiet=[]
+  function tryMove(m,n){
+   const replies=legal(n,-s)
+   if(!replies.length)return check(n,-s)?[m]:undefined
+   if(left===1)return
+   let longest=[]
+   for(const r of replies){
+    if(performance.now()>=end)return
+    const child=after(n,r),win=prove(child,legal(child,s),left-1,checksOnly)
+    if(!win)return
+    if(win.length+2>longest.length)longest=[m,r,...win]
+   }
+   return longest
+  }
+  for(const m of choices){
+   const n=after(board,m)
+   if(!check(n,-s)){
+    if(left>1&&!checksOnly)quiet.push(m)
+    continue
+   }
+   const win=tryMove(m,n)
+   if(win)return win
+  }
+  for(const m of quiet){
+   if(performance.now()>=end)return
+   const win=tryMove(m,after(board,m))
+   if(win)return win
+  }
  }
- const one=moves.find(m=>finish(b,m))
- if(one)return [one]
- for(const m of moves){
-  if(performance.now()>=end)return
-  const n=after(b,m),replies=legal(n,-s)
-  let line
-  if(replies.length&&replies.every(r=>{
-   if(performance.now()>=end)return false
-   const child=after(n,r),win=legal(child,s).find(a=>finish(child,a))
-   if(!win)return false
-   line??=[m,r,win]
-   return true
-  }))return line
+ for(let depth=1;depth<=limit;depth++){
+  if(depth>1&&performance.now()>=end)return
+  // Prioritize forcing lines, then include quiet threats as time permits.
+  const win=depth===3&&prove(b,moves,depth,true)||prove(b,moves,depth,false)
+  if(win)return win
  }
 }
 

@@ -2365,7 +2365,8 @@ function start(config){
    toolbar:$('top'),host:$('feedback').parentElement,
    canvas:a.board.c,point:i=>a.board.point(i),hit:e=>a.board.hit(e),
    get selected(){return a.selected},
-   current:()=>({kind,mySide:local?a.g.s:a.side,g:structuredClone(a.g)}),
+   current:()=>({kind,mySide:local?a.g.s:a.side,g:structuredClone(a.g),
+    remaining:a.online?.time?.[a.side>0?0:1]}),
    preview(move){
     if(session!==a)return
     a.overlay=move

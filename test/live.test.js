@@ -126,7 +126,8 @@ test('Đổi lượt, mặc định bật, xem trước, hủy kết quả cũ v
  const canvas=new Element(),board=new Element(),table=new Element(),toolbar=new Element()
  canvas.parentElement=board;board.parentElement=table
  const surface={toolbar,canvas,point,hit:()=>82}
- const panel=mount(surface),toggle=toolbar.children[0],body=table.rail,svg=board.children[0]
+ let reviewed
+ const panel=mount(surface,null,{openReview:data=>{reviewed=data}}),toggle=toolbar.children[0],body=table.rail,svg=board.children[0]
  const position={g:game(),kind:'local',mySide:1}
  panel.update(position)
  assert.equal(jobs.length,1)
@@ -137,6 +138,11 @@ test('Đổi lượt, mặc định bật, xem trước, hủy kết quả cũ v
  jobs[0].send(choices)
  assert.match(svg.innerHTML,/#e1edff/)
  const cases=body.querySelector('.live-cases')
+ const level=body.querySelector('select')
+ assert.equal(level.value,'full')
+ level.value='short'
+ level.onchange()
+ assert.equal(storage.get('ky.live.detail'),'short')
  assert.match(cases.children[0].children[0].textContent,/① Mã 8 tiến 7/)
  cases.children[0].onclick()
  assert.match(svg.innerHTML,/opacity="0.56"/)
@@ -159,6 +165,12 @@ test('Đổi lượt, mặc định bật, xem trước, hủy kết quả cũ v
  jobs[1].send(choices)
  surface.onSelect(1)
  assert.equal(svg.innerHTML,'')
+ const record={moves:g.moves},rows=[{}]
+ jobs[1].send({summary:{title:'Vì sao thắng',lines:['Lượt 1'],index:0,lesson:'Nhìn đường chiếu.'},record,rows})
+ const review=body.querySelector('.live-current').children.at(-1)
+ assert.equal(review.textContent,'Xem lại ván')
+ review.onclick()
+ assert.deepEqual(reviewed,{record,rows,index:0})
  toggle.onclick()
  assert.equal(body.hidden,true)
  assert.ok(jobs.every(j=>j.stopped))

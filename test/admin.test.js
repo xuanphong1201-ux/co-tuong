@@ -25,7 +25,7 @@ test('Mã quản trị và tất cả tệp riêng đều cần xác thực',asy
  const res=await login('test-only')
  assert.equal(res.status,200)
  const {token}=await res.json()
- for(const file of ['admin.js','admin.css','worker.js','search.js','position.js','review.js','tactics.js','verify.js','library.js','cases.js','companion.js','extension.js','arrows.js','live.js','live.css']){
+ for(const file of ['admin.js','admin.css','worker.js','search.js','position.js','review.js','tactics.js','verify.js','library.js','cases.js','companion.js','extension.js','arrows.js','live.js','live.css','book.js','engine.js','coach.js','puzzles.js']){
   assert.equal((await send(file)).status,403)
   const r=await get(token,file)
   assert.equal(r.status,200)

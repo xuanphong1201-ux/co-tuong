@@ -37,10 +37,10 @@ function dock(avatar,rail,bubble,scroll){
  }
 }
 
-export function mount(surface,onLoadError){
+export function mount(surface,onLoadError,{card,openReview}={}){
  const {canvas,toolbar,point}=surface,board=canvas.parentElement
  let enabled=enabledHere(),position,worker,timer,flash,selection=null,recent,hidden
- let choices=[],history=[],messages=[],gradedAt=-1
+ let pending,recommended,choices=[],history=[],messages=[],gradedAt=-1
  const css=document.createElement('link')
  css.rel='stylesheet'
  css.href='/admin/live.css'
@@ -72,18 +72,30 @@ export function mount(surface,onLoadError){
    <div class="live-log" tabindex="0" aria-label="Lời khuyên gần đây">
     <div class="live-history"></div>
     <div class="live-current" aria-live="polite"></div>
+    <div class="live-opening"></div>
     <div class="live-cases"></div>
+    <div class="live-cards"></div>
+    <label class="live-setting">Mức giải thích: <select aria-label="Mức giải thích"><option value="full">Chi tiết</option><option value="short">Ngắn</option></select></label>
    </div>
   </div>`
  board.parentElement.before(rail)
  const find=q=>rail.querySelector(q),avatar=find('.live-avatar')
  const status=find('[role=status]'),warning=find('.live-warning'),log=find('.live-log')
  const past=find('.live-history'),current=find('.live-current'),cases=find('.live-cases')
+ const level=find('select'),links=find('.live-cards'),opening=find('.live-opening')
+ try{level.value=localStorage.getItem('ky.live.detail')==='short'?'short':'full'}catch{}
+ level.onchange=()=>{
+  try{localStorage.setItem('ky.live.detail',level.value)}catch{}
+  const i=selection
+  selection=null
+  suggest(choices)
+  if(i!=null)cases.children[i].onclick()
+ }
  function scroll(){
   // Keep the best move in view, even when the three replies need scrolling.
   const overflow=log.scrollHeight-log.clientHeight
   const start=past.offsetHeight+(past.offsetHeight?4:0)
-  log.scrollTop=overflow<=start+12?start:Math.min(overflow,start+current.offsetHeight)
+  log.scrollTop=overflow<=start+12?start:Math.min(overflow,start+(choices.length?current.offsetHeight:0))
  }
  dock(avatar,rail,find('#live-chat'),scroll)
  const resize=new ResizeObserver(scroll)
@@ -98,6 +110,8 @@ export function mount(surface,onLoadError){
   hidden=true
   if(selection!=null)cases.children[selection].setAttribute('aria-pressed','false')
   selection=null
+  links.replaceChildren()
+  if(pending)suggest(pending)
   draw()
  }
  function press(e){
@@ -120,7 +134,9 @@ export function mount(surface,onLoadError){
   parent.append(p)
  }
  function suggest(next){
+  pending=null
   choices=next
+  links.replaceChildren()
   cases.replaceChildren()
   for(const [i,c] of choices.entries()){
    const btn=document.createElement('button')
@@ -129,17 +145,40 @@ export function mount(surface,onLoadError){
    name.textContent='①②③'[i]+' '+c.name
    const lead=c.why.split(/, | · /)[0]
    extra.textContent=c.why.slice(lead.length)+' ('+c.risk+')'
-   detail.textContent=c.continuation?'Tiếp theo · '+c.continuation:''
-   btn.append(name,': '+lead,extra,detail)
+   if(level.value!=='short'&&c.sections){
+    for(const [title,text] of c.sections){
+     const section=document.createElement('span'),label=document.createElement('b')
+     label.textContent=title+': '
+     section.append(label,text)
+     detail.append(section)
+    }
+   }else detail.textContent=c.continuation?'Tiếp theo · '+c.continuation:''
+   btn.append(name,': '+lead,extra)
+   if(c.warning||c.risk==='sai lầm'){
+    const alert=document.createElement('b')
+    alert.className='live-danger'
+    alert.textContent=(c.risk==='sai lầm'?'Sai lầm · ':'Chú ý · ')+(c.warning||'Có nước tốt hơn.')
+    btn.append(alert)
+   }
+   btn.append(detail)
    btn.onclick=()=>{
     if(surface.selected!=null)return
     // Freeze a tapped line so a later search depth cannot swap it mid-preview.
     selection=selection===i?null:i
+    links.replaceChildren()
+    if(selection==null&&pending)return suggest(pending)
+    if(selection!=null)for(const {n,name} of c.cards||[]){
+     const link=document.createElement('button')
+     link.textContent='Sổ bí kíp · '+name
+     link.onclick=()=>card?.(n)
+     links.append(link)
+    }
     hidden=false
     for(const [j,b] of [...cases.children].entries())b.setAttribute('aria-pressed',String(selection===j))
     draw()
     const r=btn.getBoundingClientRect(),box=log.getBoundingClientRect()
-    if(r.bottom>box.bottom)log.scrollTop+=r.bottom-box.bottom
+    if(r.bottom-r.top>box.bottom-box.top)log.scrollTop+=r.top-box.top
+    else if(r.bottom>box.bottom)log.scrollTop+=r.bottom-box.bottom
     else if(r.top<box.top)log.scrollTop-=box.top-r.top
    }
    cases.append(btn)
@@ -151,15 +190,17 @@ export function mount(surface,onLoadError){
   const previous=position?.g.moves.length
   const advanced=previous==null||count>previous
   if(advanced&&previous!=null){
+   if(choices.length)recommended=choices[0].line[0]
    history=history.concat(messages,warning.textContent,choices.map((c,i)=>'①②③'[i]+' '+c.name+' · '+c.why)).filter(Boolean).slice(-6)
   }else if(!advanced){
+   recommended=null
    history=[]
    gradedAt=-1
   }
   position=next
   stop()
   clearTimeout(flash)
-  choices=[];messages=[];recent=null;selection=null
+  pending=null;choices=[];messages=[];recent=null;selection=null
   hidden=!enabled||surface.selected!=null
   draw()
   rail.hidden=!enabled
@@ -172,11 +213,13 @@ export function mount(surface,onLoadError){
   for(const text of history)message(past,text,'')
   cases.replaceChildren()
   current.replaceChildren()
+  links.replaceChildren()
+  opening.textContent=''
   warning.textContent=''
   status.textContent=mine?'Thầy đang suy nghĩ…':title
   status.className=mine?'live-thinking':''
   scroll()
-  if(!mine&&!last)return
+  if(!mine&&!last&&!g.result)return
   function finish(){
    stop()
    status.textContent=mine&&!choices.length?'Chưa thể phân tích thế cờ.':title
@@ -198,9 +241,35 @@ export function mount(surface,onLoadError){
     messages.push(data.rating)
     message(current,data.rating,'live-rating')
    }
+   if(data.refutation){
+    clearTimeout(flash)
+    recent={move:data.refutation}
+    tag.textContent='Nước đáp · '+data.rating.split(':')[0]
+    draw()
+    flash=setTimeout(()=>{recent=null;draw()},4200)
+   }
+   if(data.summary){
+    const {title,lines,lesson,index}=data.summary
+    current.replaceChildren()
+    message(current,title,'live-rating')
+    for(const line of lines)message(current,line,'')
+    message(current,'Ghi nhớ · '+lesson,'')
+    const btn=document.createElement('button')
+    btn.textContent='Xem lại ván'
+    btn.onclick=()=>openReview?.({record:data.record,rows:data.rows,index})
+    current.append(btn)
+   }
    if(data.warnings)warning.textContent=data.warnings.join(' ')
+   if(data.cases)opening.textContent=data.opening?'Khai cuộc: '+data.opening:''
    if(data.cases&&mine){
-    if(selection!=null||cases.matches(':focus-within, :active'))return
+    if(selection!=null||cases.matches(':active')){
+     pending=data.cases
+     const current=choices[selection]
+     if(!current)return
+     const match=pending.find(c=>c.name===current.name)
+     if(match&&!match.warning&&match.risk!=='sai lầm')return
+     selection=null
+    }
     const first=!choices.length
     suggest(data.cases)
     if(!first)return
@@ -215,8 +284,8 @@ export function mount(surface,onLoadError){
     finish()
     onLoadError?.()
    }
-   job.postMessage({task:'live',...position,graded:gradedAt===gradeIndex})
-   timer=setTimeout(finish,2600)
+   job.postMessage({task:'live',...position,recommended,graded:gradedAt===gradeIndex})
+   if(!g.result)timer=setTimeout(finish,kind==='online'?4200:5300)
   }catch{finish()}
  }
  toggle.onclick=()=>{

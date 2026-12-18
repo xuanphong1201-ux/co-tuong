@@ -34,7 +34,14 @@ if(ui.hooks){
    view=mount(surface,async()=>{
     const response=await verify(token).catch(()=>null)
     if(id===version&&response?.status!==204)clear()
-   })
+   },{card:ui.card,openReview:async data=>{
+    if(!current()||!surface.current().g.result)return
+    try{
+     const res=await verify(token)
+     if(!current()||res.status!==204||!surface.current().g.result)return
+     await enter(data,current)
+    }catch{ui.notice('Không thể mở ván. Hãy kiểm tra kết nối.')}
+   }})
    ui.hooks.onPositionChange=view.update
    view.update(surface.current())
   }catch{if(id===version)clear()}
@@ -48,7 +55,7 @@ function logout(){
  localStorage.removeItem(storageKey)
  request('logout').catch(()=>ui.notice('Chưa thể xóa phiên trên máy chủ.'))
 }
-async function enter(){
+async function enter(review,valid){
  const link=document.createElement('link')
  link.rel='stylesheet'
  link.href='/admin/admin.css'
@@ -63,10 +70,14 @@ async function enter(){
  }
  try{
   const [{mount}]=await Promise.all([import('/admin/admin.js'),styles])
-  if(!modal.open||!document.body.classList.contains('home'))return link.remove()
+  if(review){
+   if(!valid())return link.remove()
+   ui.home()
+  }else if(!modal.open||!document.body.classList.contains('home'))return link.remove()
   ui.screen('Phân tích thế cờ','<div id="analysis"></div>',close,'analysis')
   view=mount({...ui,root:document.getElementById('analysis'),logout:()=>{close();logout()}})
   ui.onDisplay=view.redraw
+  if(review)view.openReview(review)
  }catch{
   if(!document.body.classList.contains('home'))close()
   link.remove()

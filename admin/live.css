@@ -43,6 +43,13 @@
 .live-history{color:#c3c8d0;font-size:13px;border-bottom:1px solid #bb955460;margin-bottom:4px}
 .live-log p{padding:3px 4px}
 .live-rating{color:#a3f0d5;font-weight:600}
+.live-opening{color:#ffdc92;padding:2px 4px;font-size:13px}
+.live-opening:empty{display:none}
+.live-setting{display:flex;align-items:center;gap:6px;margin:6px 4px;font-size:13px}
+.live-setting select,.live-cards button{font:inherit;padding:3px 7px;min-height:30px}
+.live-cases small span{display:block;margin-block:5px}
+.live-cases small b{color:#fff0c9}
+.live-cases .live-danger{display:block;color:#ffb7a5}
 .live-cases button{
  --metal:#ffdb72;display:block;width:100%;min-height:0;margin:3px 0 0;padding:6px 8px;
  text-align:left;border-radius:8px;border:1px solid #ffffff1a;background:#ffffff08;font:inherit;color:#f7eddf
