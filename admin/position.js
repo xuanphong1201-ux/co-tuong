@@ -68,6 +68,9 @@ export function material(b,side){
 }
 
 // Loss is measured at a common search depth in hundredths of a pawn.
+export function grade(loss){
+ return loss===0?'Nước hay':loss<=40?'Tốt':loss<=100?'Thiếu chính xác':loss<=250?'Sai lầm':'Sai lầm nghiêm trọng'
+}
 export function classify(loss){
  if(loss<=0)return 'Nước hay (!!)'
  if(loss<=15)return 'Chính xác'

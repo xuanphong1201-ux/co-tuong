@@ -26,6 +26,22 @@ function run(data,complete){
  }).finally(()=>worker.terminate())
 }
 
+test('Worker trong ván trực tuyến khôi phục lịch sử, chấm nước và gợi ý cho Đen',{timeout:10000},async()=>{
+ const g=game()
+ play(g,{f:70,t:67})
+ play(g,{f:1,t:20})
+ play(g,{f:82,t:65})
+ const [report]=await run({task:'live',kind:'online',mySide:-1,g:{...g,keys:undefined}},()=>true)
+ assert.match(report.opponent,/Đối thủ đi Mã 8 tiến 7 để/)
+ assert.match(report.rating.detail,/Bạn đi Mã 2 tiến 3/)
+ assert.equal(report.cases.length,3)
+ for(const c of report.cases){
+  assert.ok(play(structuredClone(g),c.move))
+  assert.match(c.continuation,/Nếu đối thủ đáp .+, bạn tiếp /)
+  assert.match(c.risk,/An toàn|Mạo hiểm|Sai lầm/)
+  assert.ok(c.evaluation&&c.why)
+ }
+})
 test('Worker trả biến, chiêu, hướng dẫn và báo cáo', {timeout:10000},async()=>{
  const g=game(fromFen(techniques[15].puzzles[0].fen))
  const [search,{report}]=await run({task:'analyse',g},message=>message.report)

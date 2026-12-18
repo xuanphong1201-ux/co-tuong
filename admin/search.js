@@ -15,8 +15,8 @@ function describe(b,line,lang){
 
 // The first K moves get full windows. Later moves must beat the Kth score.
 // Search the played move first in review so its score is exact, even on a blunder.
-export function* variations(g,count=3,played,lang){
- const {b,s}=g,tree=searchTree(g,2,Infinity,true)
+export function* variations(g,count=3,played,lang,{end=Infinity,level=2}={}){
+ const {b,s}=g,tree=searchTree(g,level,end,true)
  const moves=legal(b,s).sort((a,d)=>cost(b[d.t])-cost(b[a.t]))
  if(!moves.length||g.result)return
  if(played){
@@ -29,7 +29,12 @@ export function* variations(g,count=3,played,lang){
   let actual,response
   for(const m of moves){
    const pv=[],alpha=top.length<count?-Infinity:top.at(-1).score
-   const score=-tree.neg(after(b,m),-s,depth-1,-Infinity,-alpha,1,b[m.t]?0:g.quiet+1,pv)
+   let score
+   try{score=-tree.neg(after(b,m),-s,depth-1,-Infinity,-alpha,1,b[m.t]?0:g.quiet+1,pv)}
+   catch(e){
+    if(e===tree.timeout)return // Only publish complete depths.
+    throw e
+   }
    if(played&&m===moves[0]){
     actual=score
     response=pv[0]
@@ -67,13 +72,15 @@ export function explainLine(b,line,lang){
 }
 
 // Compare both moves at the same depth, including forced replies and captures.
-function twoPly(g,played){
- const search=variations(g,1,played)
+function twoPly(g,played,options){
+ const search=variations(g,1,played,undefined,options)
  const first=search.next().value
  return search.next().value||first
 }
-export function assess(g,m){
- const {top,actual,response}=twoPly(g,m)
+export function assess(g,m,options){
+ const result=twoPly(g,m,options)
+ if(!result)return
+ const {top,actual,response}=result
  const best=top[0],alt=best.line[0],loss=Math.max(0,best.score-actual)
  return {side:g.s,score:actual*g.s,before:best.score*g.s,loss,grade:classify(loss),
   b:g.b,played:m,response,better:alt.f!==m.f||alt.t!==m.t?alt:null}

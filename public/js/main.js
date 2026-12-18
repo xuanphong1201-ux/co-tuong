@@ -3,6 +3,47 @@ import {ui} from './app.js'
 const storageKey='ky.adminToken',modal=document.getElementById('modal')
 let taps=[],busy=false
 const request=(path,headers={},body)=>fetch('/admin/'+path,{method:'POST',headers,body,cache:'no-store'})
+const verify=token=>request('session',token?{Authorization:'Bearer '+token}:{})
+// The optional module may finish loading after a game has already changed.
+if(ui.hooks){
+ let active,version=0,view,timer
+ function clear(){
+  clearTimeout(timer)
+  if(view)ui.hooks.onPositionChange=null
+  view?.destroy()
+  view=null
+ }
+ async function attach(surface){
+  const id=++version
+  active=surface
+  clear()
+  if(!surface)return
+  try{
+   const token=localStorage.getItem(storageKey)
+   if(!token)return
+   const current=()=>id===version&&token===localStorage.getItem(storageKey)
+   const r=await verify(token)
+   if(!current()||r.status!==204)return
+   const expires=Number(token.split('.')[0])
+   const remaining=expires-(Date.parse(r.headers.get('Date'))||Date.now())
+   if(!(remaining>0))return
+   timer=setTimeout(()=>attach(surface),Math.min(remaining,2147483647))
+   const {mount}=await import('/admin/extension.js')
+   if(!current())return
+   // A module request can fail after a server restart or key rotation.
+   view=mount(surface,async()=>{
+    const response=await verify(token).catch(()=>null)
+    if(id===version&&response?.status!==204)clear()
+   })
+   ui.hooks.onPositionChange=view.update
+   view.update(surface.current())
+  }catch{if(id===version)clear()}
+ }
+ ui.hooks.onGame=attach
+ window.addEventListener('storage',e=>{if(active&&(!e.key||e.key===storageKey))attach(active)})
+ window.addEventListener('online',()=>{if(active)attach(active)})
+ window.addEventListener('pageshow',e=>{if(active&&e.persisted)attach(active)})
+}
 function logout(){
  localStorage.removeItem(storageKey)
  request('logout').catch(()=>ui.notice('Chưa thể xóa phiên trên máy chủ.'))
@@ -41,7 +82,7 @@ async function promptCode(){
  message('Đang kiểm tra phiên…')
  try{
   const token=localStorage.getItem(storageKey)
-  const r=await request('session',token?{Authorization:'Bearer '+token}:{})
+  const r=await verify(token)
   if(!modal.open)return
   if(r.ok)return await enter()
   if(r.status===503)return message('Chế độ quản trị đang tắt. Máy chủ chưa đặt ADMIN_KEY.')

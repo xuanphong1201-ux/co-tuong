@@ -30,7 +30,7 @@ function screens(b,f,t){
  for(let i=f+step;i!==t;i+=step)if(b[i])list.push(i)
  return list
 }
-function checkers(b,s){
+export function checkers(b,s){
  const k=b.indexOf(-s)
  return b.flatMap((p,i)=>{
   const a=Math.abs(x(i)-x(k)),d=Math.abs(y(i)-y(k))
@@ -109,7 +109,7 @@ export function patterns(b,m){
 }
 
 // Report only forced mates. Every legal defence must still allow mate.
-function mateThreat(b,s,moves){
+export function mateThreat(b,s,moves,end=Infinity){
  const finish=(b,m)=>{
   const n=after(b,m)
   return check(n,-s)&&!legal(n,-s).length
@@ -117,9 +117,11 @@ function mateThreat(b,s,moves){
  const one=moves.find(m=>finish(b,m))
  if(one)return [one]
  for(const m of moves){
+  if(performance.now()>=end)return
   const n=after(b,m),replies=legal(n,-s)
   let line
   if(replies.length&&replies.every(r=>{
+   if(performance.now()>=end)return false
    const child=after(n,r),win=legal(child,s).find(a=>finish(child,a))
    if(!win)return false
    line??=[m,r,win]

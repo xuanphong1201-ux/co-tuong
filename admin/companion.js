@@ -2,12 +2,10 @@ import {game,play,undo,check,color,names,moveNames,legal} from '../public/js/rul
 import {levels} from '../public/js/engine.js'
 import {caseCards,copyGame} from './cases.js'
 import {feedbackFor} from './search.js'
-import {square,units} from './position.js'
+import {grade,square,units} from './position.js'
 import {threats} from './tactics.js'
 
-export function grade(loss){
- return loss===0?'Nước hay':loss<=40?'Tốt':loss<=100?'Thiếu chính xác':'Sai lầm'
-}
+export {grade}
 export function warnings({b,s}){
  if(check(b,s))return 'Tướng của bạn đang bị chiếu. Hãy đỡ chiếu trước.'
  const attacks=threats(b,-s).sort((a,d)=>Number(d.hanging)-Number(a.hanging))

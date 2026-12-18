@@ -2074,6 +2074,7 @@ const {unlock,sound,setVolume}=modules["audio.js"];
 const $=id=>document.getElementById(id)
 const app=$('app'),modal=$('modal')
 let session,connection,back,noticeTimer
+const hooks=window.__gameHooks={}
 function load(key,fallback){
  try{return JSON.parse(localStorage.getItem('ky.'+key))??fallback}catch{return fallback}
 }
@@ -2105,8 +2106,10 @@ function confirmAction(text,action,title){
 }
 function header(title){
  $('top').innerHTML=(title?round('back','Quay lại')+`<h2>${title}</h2>`:'')+round('sound',opt.sound?'Tắt âm thanh':'Bật âm thanh',opt.sound?'sound':'mute')+round('settings','Cài đặt')
+ session?.surface?.onHeader?.()
 }
 function screen(title,html,go=home,cls=''){
+ if(session?.surface)hooks.onGame?.(null)
  session?.chat?.close()
  session?.board?.destroy()
  window.clearInterval?.(session?.watch)
@@ -2115,7 +2118,7 @@ function screen(title,html,go=home,cls=''){
  back=go;document.body.className=cls+' fx-'+opt.effects;header(title);app.innerHTML=html
  window.scrollTo(0,0)
 }
-const ui={screen,home,opt,notice,dialog,card:n=>floorInfo(n-1,false,true)}
+const ui={screen,home,opt,notice,dialog,hooks,card:n=>floorInfo(n-1,false,true)}
 function home(){
  connection?.close();connection=null
  const modes=[['learn','Luyện tập','Học từ đầu · '+progress.done+'/'+lessons.length+' bài'],['ai','Đấu với máy','5 cấp độ từ Tập sự đến Cao thủ'],['tower','Leo tháp','Tầng '+Math.min(floors.length,progress.stars.length+1)+'/'+floors.length+' · '+progress.stars.reduce((a,b)=>a+b,0)+' sao']]
@@ -2357,6 +2360,18 @@ function start(config){
  const a=session={side:1,helps:0,undos:0,...config,teaching,trial,local,g,
   selected:null,done:false,busy:false,limit:config.level===4?1:config.level===3?2:Infinity}
  a.board=new Board($('board'),opt,tap,a.side===-1,config.rotate)
+ if(['ai','local','online'].includes(kind)){
+  a.surface={
+   toolbar:$('top'),host:$('feedback').parentElement,
+   current:()=>({kind,mySide:local?a.g.s:a.side,g:structuredClone(a.g)}),
+   preview(move){
+    if(session!==a)return
+    a.overlay=move
+    paint()
+   }
+  }
+  hooks.onGame?.(a.surface)
+ }
  if(online)a.chat.mount($('seat'+(-bottom)))
  if(!teaching&&!online){
   a.elapsed={1:0,'-1':0}
@@ -2388,7 +2403,7 @@ function demonstrate(){
 function paint(move){
  const {board,g,selected,step,hint,done}=session
  const focus=done?[]:session.focus||step?.focus||(step?.f!=null?[step.f,step.t]:[])
- board.show({...g,selected,focus,hint,last:g.moves.at(-1)},move)
+ board.show({...g,selected,focus,hint:session.overlay||hint,last:g.moves.at(-1)},move)
 }
 function clock(ms){
  const t=Math.ceil(ms/1000)
@@ -2417,7 +2432,12 @@ function status(){
  $('status').textContent=[g.result?.why||((teaching?'Lượt '+turn:'')+(checked?' Chiếu!':'')),detail].filter(Boolean).join(' · ')
  if(!teaching)updateClocks(session)
  if(session.historyCount===count&&session.historyResult===g.result?.why)return
+ const previous=session.historyCount
  session.historyCount=count;session.historyResult=g.result?.why
+ if(session.surface){
+  if(hooks.onMoveMade&&previous<count)for(const m of g.moves.slice(previous))hooks.onMoveMade({...m},Math.sign(m.p))
+  hooks.onPositionChange?.(session.surface.current())
+ }
  if(location.protocol!=='file:'&&(!teaching||floor)){
   const record={kind:floor?'Leo tháp · '+floor.n:online?'Trực tuyến':session.local?'Chơi cùng máy':'Đấu với máy',
    b:session.step?.b||floor?.b||undefined,s:session.step?.s||1,moves:g.moves.map(({f,t})=>({f,t}))}
@@ -2449,6 +2469,7 @@ function historyStrip(g){
 }
 function render(move){
  const a=session,{g,step,teaching,j,done,online}=a
+ if(a.historyCount!==g.moves.length||g.result)a.overlay=null
  paint(move);status()
  if(a.floor&&step)return towerTools(a)
  if(teaching){

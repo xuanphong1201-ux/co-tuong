@@ -21,7 +21,7 @@ function client(progress,options){
  const env={
   document:{body:{},getElementById:element,addEventListener:(k,v)=>events[k]=v,createElement:tag=>tag==='canvas'?canvas():{style:{},setAttribute(){}},querySelector:()=>element('query')},
   localStorage:{getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)},
-  location:{protocol:'file:',search:''},URLSearchParams,matchMedia:()=>({matches:true}),performance,
+  location:{protocol:'file:',search:''},URLSearchParams,matchMedia:()=>({matches:true}),performance,structuredClone,
   Path2D:class{constructor(path){paths.push(path)}},
   clearTimeout(id){if(id)timers[id-1]=()=>{}},setTimeout:fn=>timers.push(fn),requestAnimationFrame(){},scrollTo(){}
  }
@@ -57,8 +57,8 @@ test('Bản trực tuyến lưu biên bản đầu ván, hối và kết thúc r
  assert.deepEqual(moves('lastGame'),[{f:70,t:67}])
  assert.deepEqual(moves('currentGame'),[])
 })
-test('Chat trực tuyến hiển thị văn bản, đếm tin mới, giữ lịch sử và tắt tin đối thủ',()=>{
- const {env,element,click,flush}=client(),events={},sent=[]
+function networkClient(){
+ const c=client(),{env,element}=c,events={},sent=[]
  env.location.protocol='http:'
  env.io=()=>({connected:true,on:(k,fn)=>events[k]=fn,emit:(k,v)=>sent.push([k,v])})
  const canvas=env.document.createElement
@@ -68,7 +68,11 @@ test('Chat trực tuyến hiển thị văn bản, đếm tin mới, giữ lịc
   replaceChildren(...items){this.children=items}
  }
  env.document.createElement=tag=>tag==='canvas'?canvas('canvas'):{...methods,children:[],style:{}}
- for(const id of ['seat-1','chatLog','chatText','phrases'])Object.assign(element(id),methods)
+ for(const id of ['seat-1','seat1','chatLog','chatText','phrases'])Object.assign(element(id),methods)
+ return {...c,events,sent}
+}
+test('Chat trực tuyến hiển thị văn bản, đếm tin mới, giữ lịch sử và tắt tin đối thủ',()=>{
+ const {events,sent,click,flush,element}=networkClient()
  click('queue')
  events.state({id:'A',ready:true,side:1,g:game(),time:[600000,600000],again:[]})
  assert.match(element('tools').innerHTML,/Cảm xúc/)
@@ -100,6 +104,67 @@ test('Chat trực tuyến hiển thị văn bản, đếm tin mới, giữ lịc
  events.chat(message)
  assert.equal(element('unread').textContent,'')
  assert.equal(bubble.textContent,'')
+})
+function observe({env}){
+ const positions=[],moves=[],screens=[]
+ Object.assign(env.__gameHooks,{
+  onGame:surface=>screens.push(surface),
+  onPositionChange:p=>positions.push(p),
+  onMoveMade:(m,by)=>moves.push([m.f,m.t,by])
+ })
+ return {positions,moves,screens}
+}
+test('Hai người đổi bên theo lượt, xem trước không đi quân, hối không phát nước mới',()=>{
+ const c=client(),{click,tap}=c,{positions,moves,screens}=observe(c)
+ click('goLocal')
+ const surface=screens[0]
+ surface.preview({f:70,t:67})
+ assert.deepEqual(surface.current().g,game())
+ tap(70);tap(67)
+ assert.deepEqual(positions.map(p=>[p.kind,p.g.s,p.mySide,p.g.moves.length]),[['local',1,1,0],['local',-1,-1,1]])
+ assert.equal(positions[1].g.b[67],5)
+ click('undo')
+ assert.deepEqual(positions.at(-1).g,game())
+ assert.deepEqual(moves,[[70,67,1]])
+ click('back')
+ assert.equal(screens.at(-1),null)
+})
+test('Đấu với máy khi cầm Đen, tọa độ bàn lật và lượt đi thật',()=>{
+ const c=client(),{element,env,click,tap,flush}=c,{positions,moves,screens}=observe(c)
+ let job
+ env.offlineWorker=null
+ env.Worker=class{postMessage(){job=this}terminate(){}}
+ element('level').value=1
+ element('side').value=-1
+ click('goAI')
+ job.onmessage({data:{f:70,t:67}})
+ flush()
+ screens[0].preview({f:1,t:20})
+ tap(89-1);tap(89-20)
+ assert.deepEqual(positions.map(p=>[p.kind,p.g.s,p.mySide]),[['ai',1,-1],['ai',-1,-1],['ai',1,-1]])
+ assert.deepEqual(moves,[[70,67,1],[1,20,-1]])
+ assert.equal(positions[2].g.b[20],-6)
+})
+for(const mode of ['invite','queue'])test(mode+' · chỉ phát khi máy chủ xác nhận, khôi phục sau mất mạng',()=>{
+ const c=networkClient(),{click,tap,events,sent}=c,{positions,moves,screens}=observe(c)
+ const g=game()
+ const sync=()=>events.state({id:'A',ready:true,side:-1,g:structuredClone({...g,keys:undefined}),time:[600000,600000],again:[]})
+ click(mode)
+ sync()
+ play(g,{f:70,t:67});sync();sync()
+ screens[0].preview({f:1,t:20})
+ assert.equal(sent.length,0)
+ tap(88);tap(69)
+ assert.equal(sent[0][1].type,'move')
+ assert.equal(positions.length,2)
+ events.disconnect()
+ play(g,{f:1,t:20})
+ play(g,{f:82,t:65})
+ events.connect()
+ sync();sync()
+ assert.deepEqual(positions.map(p=>[p.kind,p.g.s,p.mySide,p.g.moves.length]),[['online',1,-1,0],['online',-1,-1,1],['online',-1,-1,3]])
+ assert.deepEqual(moves,[[70,67,1],[1,20,-1],[82,65,1]])
+ assert.deepEqual(positions.at(-1).g.b,g.b)
 })
 test('Xem trước, hủy rồi lưu bộ quân trong ván đang chơi',()=>{
  const {click,element,tap,store,paths}=client()

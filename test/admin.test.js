@@ -25,7 +25,7 @@ test('Mã quản trị và tất cả tệp riêng đều cần xác thực',asy
  const res=await login('test-only')
  assert.equal(res.status,200)
  const {token}=await res.json()
- for(const file of ['admin.js','admin.css','worker.js','search.js','position.js','review.js','tactics.js','verify.js','library.js','cases.js','companion.js']){
+ for(const file of ['admin.js','admin.css','worker.js','search.js','position.js','review.js','tactics.js','verify.js','library.js','cases.js','companion.js','extension.js','live.js','live.css']){
   assert.equal((await send(file)).status,403)
   const r=await get(token,file)
   assert.equal(r.status,200)
@@ -39,6 +39,47 @@ test('Mã quản trị và tất cả tệp riêng đều cần xác thực',asy
  assert.equal((await send('admin.js',{headers:{cookie:cookie.split(';')[0]}})).status,200)
  assert.match((await send('logout',{method:'POST'})).headers.get('set-cookie'),/ky_admin=;/)
  assert.doesNotMatch(readFileSync('public/offline.js','utf8'),/admin\.js|Mã quản trị|Phân tích thế cờ|ky\.adminToken/)
+})
+test('Ván thường chỉ nạp tiện ích sau khi xác minh, bỏ phiên cũ khi rời bàn',async()=>{
+ const main=readFileSync('public/js/main.js','utf8')
+ for(const file of ['public/js/app.js','public/js/main.js','public/offline.js','public/css/main.css','public/index.html']){
+  assert.doesNotMatch(readFileSync(file,'utf8'),/Thầy kèm|Đánh kèm AI|Ẩn gợi ý đến khi bấm|Trường hợp 1|companion|liveReport|ky\.live\./i)
+ }
+ const code=main.replace(/^import .*$/m,'').replace("import('/admin/extension.js')",'load()')
+ const hooks={},requests=[],events={},updates=[]
+ let token,status=403,loads=0,closed=0,expire
+ const surface={current:()=>42}
+ runInNewContext(code,{
+  ui:{hooks},window:{addEventListener:(k,f)=>events[k]=f},
+  document:{getElementById(){},addEventListener(){}},
+  clearTimeout(){},setTimeout(fn){expire=fn},
+  localStorage:{getItem:()=>token},
+  fetch:async(path,opts)=>{
+   requests.push([path,opts.headers.Authorization])
+   return {status,headers:{get:()=>new Date().toUTCString()}}
+  },
+  load:async()=>{loads++;return {mount:()=>({update:p=>updates.push(p),destroy(){closed++}})}}
+ })
+ await hooks.onGame(surface)
+ assert.deepEqual(requests,[])
+ assert.equal(loads,0)
+ token=Date.now()+60000+'.test'
+ await hooks.onGame(surface)
+ assert.deepEqual(requests,[['/admin/session','Bearer '+token]])
+ assert.equal(loads,0)
+ status=204
+ const pending=hooks.onGame(surface)
+ await hooks.onGame(null)
+ await pending
+ assert.equal(loads,0)
+ await hooks.onGame(surface)
+ assert.equal(loads,1)
+ assert.deepEqual(updates,[42])
+ status=403
+ await expire()
+ assert.equal(closed,1)
+ assert.equal(loads,1)
+ assert.equal(hooks.onPositionChange,null)
 })
 test('Chặn lần thử thứ sáu trong 10 phút',async t=>{
  const {login,tick}=await setup(t)
